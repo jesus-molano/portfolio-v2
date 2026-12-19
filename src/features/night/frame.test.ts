@@ -39,4 +39,40 @@ describe("frame", () => {
     expect(fitted.fov).toBeGreaterThan(pose.fov);
     expect(fitted.fov).toBeLessThanOrEqual(MAX_FOV);
   });
+
+  it("reuses the cached pose when all inputs match numerically", () => {
+    const first = fitPose(pose, board, 0.46, SAFE.portrait, 80, true);
+    const second = fitPose(
+      { position: [...pose.position], look: [...pose.look], fov: pose.fov },
+      board.map((p) => [...p] as Vec3),
+      0.46,
+      { ...SAFE.portrait },
+      80,
+      true,
+    );
+    expect(second).toBe(first);
+  });
+
+  it("invalidates the fitPose cache when any input changes", () => {
+    const base = fitPose(pose, board, 0.46, SAFE.portrait, 80, true);
+
+    expect(fitPose(pose, board, 0.5, SAFE.portrait, 80, true)).not.toBe(base);
+    expect(fitPose({ ...pose, position: [1, 2, 6] }, board, 0.46, SAFE.portrait, 80, true)).not.toBe(base);
+    expect(fitPose({ ...pose, track: 0.5 }, board, 0.46, SAFE.portrait, 80, true)).not.toBe(base);
+    expect(
+      fitPose(
+        pose,
+        [[-7, 10, -13], board[1], board[2], board[3]],
+        0.46,
+        SAFE.portrait,
+        80,
+        true,
+      ),
+    ).not.toBe(base);
+    expect(fitPose(pose, board, 0.46, { ...SAFE.portrait, y0: 0.2 }, 80, true)).not.toBe(base);
+    expect(fitPose(pose, board, 0.46, SAFE.portrait, 20, true)).not.toBe(base);
+    expect(fitPose(pose, board, 1.6, SAFE.desktop, 20, false)).not.toBe(
+      fitPose(pose, board, 1.6, SAFE.desktop, 20, true),
+    );
+  });
 });

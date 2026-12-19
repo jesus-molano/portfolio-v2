@@ -813,9 +813,13 @@ const OLD_GLYPHS = "AEKMORSTVZ0123456789&";
 /** An old sheet's torn edge: its paper core, as greyed as the rest of it. */
 const OLD_CORE = "rgba(214, 204, 190, 0.6)";
 
-/** One old bill, faded: a field, a cropped giant glyph, a halftone fade, a rule or two; then torn. */
-function oldBill(w: number, h: number, random: Random): HTMLCanvasElement {
-  const [canvas, ctx] = makeCanvas(Math.round(w), Math.round(h));
+/** One old bill painted into a clipped region of a reusable scratch canvas. */
+function oldBillInto(ctx: Ctx, w: number, h: number, random: Random): void {
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.clip();
   const stock = OLD_STOCK[Math.floor(random() * OLD_STOCK.length)];
   paper(ctx, w, h, stock, random, 0.12);
   const ink = OLD_INKS[Math.floor(random() * OLD_INKS.length)];
@@ -860,7 +864,7 @@ function oldBill(w: number, h: number, random: Random): HTMLCanvasElement {
   else if (side === 1) tearAway(ctx, raggedLine(-4, h * t0, w + 4, h * t1, random, 26, 9), [[w + 4, -4], [-4, -4]], random, OLD_CORE);
   else if (side === 2) tearAway(ctx, raggedLine(w * (0.4 + t0 * 0.6), -4, w + 4, h * t1, random, 20, 8), [[w + 4, -4]], random, OLD_CORE);
   else tearAway(ctx, raggedLine(-4, h * (1 - t0 * 0.5), w * t1, h + 4, random, 20, 8), [[-4, h + 4]], random, OLD_CORE);
-  return canvas;
+  ctx.restore();
 }
 
 /** Scraped residue: the paper a scraper left behind, pale and fibrous. */
@@ -880,22 +884,26 @@ function residue(ctx: Ctx, x: number, y: number, r: number, random: Random): voi
   ctx.fill();
 }
 
-function collage(ctx: Ctx, w: number, h: number, random: Random): void {
+function* collageSteps(ctx: Ctx, w: number, h: number, random: Random): Generator<void, void, unknown> {
   ctx.clearRect(0, 0, w, h);
   // The scraped first layer, over most of the run.
   for (let i = 0; i < 70; i += 1) residue(ctx, random() * w, h * (0.15 + random() * 0.75), 40 + random() * 90, random);
-  // Old bills, pasted every which way and torn since.
+  // Reuse one scratch canvas across all 64 old bills instead of allocating 64 bitmaps.
+  const [scratch, sctx] = makeCanvas(410, Math.ceil(h * 0.96) + 8);
   for (let i = 0; i < 64; i += 1) {
     const bw = 120 + random() * 280;
-    const bh = bw * (1.2 + random() * 0.4);
-    const bill = oldBill(bw, Math.min(bh, h * 0.95), random);
+    const bh = Math.min(bw * (1.2 + random() * 0.4), h * 0.95);
+    const rw = Math.round(bw);
+    const rh = Math.round(bh);
+    oldBillInto(sctx, rw, rh, random);
     const x = random() * (w - 60) - 40;
-    const y = h * 0.04 + random() * (h - bill.height - h * 0.04);
+    const y = h * 0.04 + random() * (h - rh - h * 0.04);
     ctx.save();
-    ctx.translate(x + bw / 2, y + bill.height / 2);
+    ctx.translate(x + bw / 2, y + rh / 2);
     ctx.rotate((random() - 0.5) * 0.06);
-    ctx.drawImage(bill, -bw / 2, -bill.height / 2);
+    ctx.drawImage(scratch, 0, 0, rw, rh, -bw / 2, -rh / 2, bw, rh);
     ctx.restore();
+    if ((i + 1) % 16 === 0 && i < 63) yield;
   }
   // The edges of the run: ragged, top and bottom, as a scraper and the rain leave them.
   ctx.save();
@@ -998,7 +1006,17 @@ export function* paintLogixsSteps(copy: LogixsCopy): Generator<void, HTMLCanvasE
     ctx.restore();
     if (noise > 0) grain(ctx, rect[0], rect[1], rect[2], rect[3], random, noise);
   };
-  cell(RECTS.collage, (c, w, h) => collage(c, w, h, random), 7);
+  {
+    const [rx, ry, rw, rh] = RECTS.collage;
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.beginPath();
+    ctx.rect(0, 0, rw, rh);
+    ctx.clip();
+    yield* collageSteps(ctx, rw, rh, random);
+    ctx.restore();
+    grain(ctx, rx, ry, rw, rh, random, 7);
+  }
   yield;
   cell(RECTS.snipe, (c, w, h) => snipe(c, w, h, copy, random), 0);
   yield;

@@ -471,7 +471,14 @@ const GALLERY: [Box, keyof typeof POSTCARDS, number][] = [
  * a photo jigsaw whose last piece is missing until the 3D piece flies in.
  * `whole` paints the picture without the hole: the piece's own texture.
  */
-function pangea(ctx: Ctx, face: Face, pieces: readonly string[], whole = false) {
+function pangea(
+  ctx: Ctx,
+  face: Face,
+  pieces: readonly string[],
+  whole = false,
+  capturePiece?: (piece: HTMLCanvasElement) => void,
+  offsetY = 0,
+) {
   const { w, h } = FACE;
   ctx.fillStyle = PANGEA.paper;
   ctx.fillRect(0, 0, w, h);
@@ -535,6 +542,16 @@ function pangea(ctx: Ctx, face: Face, pieces: readonly string[], whole = false) 
   say(ctx, pieces[4] ?? "", FEATURE.x + 32, band + 76, { size: 48, weight: 600, colour: "#f4f1ea", maxWidth: FEATURE.w - 200 });
   bars(ctx, FEATURE.x + FEATURE.w - 152, band + 52, [120], 16, "rgba(244, 241, 234, 0.45)");
   const hole = piecePath(0, 0);
+  if (capturePiece && !whole) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(40, 30, 40, 0.4)";
+    ctx.lineWidth = 3;
+    ctx.stroke(hole);
+    ctx.restore();
+    const [pieceCanvas, pctx] = makeCanvas(Math.ceil(PIECE_BOX.w), Math.ceil(PIECE_BOX.h));
+    pctx.drawImage(ctx.canvas, PIECE_BOX.x, PIECE_BOX.y + offsetY, PIECE_BOX.w, PIECE_BOX.h, 0, 0, pieceCanvas.width, pieceCanvas.height);
+    capturePiece(pieceCanvas);
+  }
   if (!whole) {
     ctx.fillStyle = PANGEA.hole;
     ctx.fill(hole);
@@ -779,28 +796,44 @@ function telpark(ctx: Ctx, face: Face) {
 }
 
 export function paintTrivision(faces: readonly Face[], pieces: readonly string[]): HTMLCanvasElement {
+  const steps = paintTrivisionSteps(faces, pieces);
+  while (true) {
+    const next = steps.next();
+    if (next.done) return next.value.faces;
+  }
+}
+
+/** Paints all three trivision faces and captures the intact jigsaw piece in one Pangea pass. */
+export function* paintTrivisionSteps(
+  faces: readonly Face[],
+  pieces: readonly string[],
+): Generator<void, { faces: HTMLCanvasElement; piece: HTMLCanvasElement }, unknown> {
   const [canvas, ctx] = makeCanvas(CLOUD_ATLAS.w, CLOUD_ATLAS.h);
+  let piece: HTMLCanvasElement | null = null;
   const painters = [
     (c: Ctx) => naturgy(c, faces[0]),
-    (c: Ctx) => pangea(c, faces[1], pieces),
+    (c: Ctx) => pangea(c, faces[1], pieces, false, (captured) => (piece = captured), FACE.h),
     (c: Ctx) => telpark(c, faces[2]),
   ];
   const random = createRandom(2024);
-  painters.forEach((paint, i) => {
+  for (let i = 0; i < painters.length; i += 1) {
     ctx.save();
     ctx.translate(0, i * FACE.h);
     ctx.beginPath();
     ctx.rect(0, 0, FACE.w, FACE.h);
     ctx.clip();
-    paint(ctx);
-    // Vinyl: a faint sheen and a few scuffs.
+    painters[i](ctx);
+    // Vinyl: a faint sheen and a few scuffs, batched into one path.
+    ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.beginPath();
     for (let k = 0; k < 400; k += 1) {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
-      ctx.fillRect(random() * FACE.w, random() * FACE.h, 2, 6);
+      ctx.rect(random() * FACE.w, random() * FACE.h, 2, 6);
     }
+    ctx.fill();
     ctx.restore();
-  });
-  return canvas;
+    if (i < painters.length - 1) yield;
+  }
+  return { faces: canvas, piece: piece ?? paintPiece(faces[1], pieces) };
 }
 
 /** The missing piece's picture (`PIECE_BOX` of Pangea's face, painted whole): the texture of the 3D piece that flies into the hole. */

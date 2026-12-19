@@ -7,6 +7,8 @@
  * Everything is deterministic (it takes the caller's `random`).
  */
 
+import { applyGrainPattern } from "./noisePattern";
+
 type Ctx = CanvasRenderingContext2D;
 export type Random = () => number;
 
@@ -14,20 +16,24 @@ export type Random = () => number;
 export function paper(ctx: Ctx, w: number, h: number, color: string, random: Random, soak = 0.16): void {
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, w, h);
-  // Fibre: short hairlines in both directions, lighter and darker than the stock.
+  // Fibre: short hairlines in both directions, batched into two paths by tone.
   const n = Math.round((w * h) / 900);
+  const light = new Path2D();
+  const dark = new Path2D();
   for (let i = 0; i < n; i += 1) {
     const x = random() * w;
     const y = random() * h;
     const a = random() * Math.PI;
     const l = 2 + random() * 7;
-    ctx.strokeStyle = random() < 0.5 ? "rgba(255, 255, 255, 0.07)" : "rgba(60, 30, 20, 0.07)";
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
-    ctx.stroke();
+    const target = random() < 0.5 ? light : dark;
+    target.moveTo(x, y);
+    target.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
   }
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.07)";
+  ctx.stroke(light);
+  ctx.strokeStyle = "rgba(60, 30, 20, 0.07)";
+  ctx.stroke(dark);
   edgeSoak(ctx, w, h, soak);
 }
 
@@ -71,6 +77,7 @@ export function halftone(
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   ctx.fillStyle = color;
+  ctx.beginPath();
   for (let v = -reach; v <= reach; v += step) {
     for (let u = -reach; u <= reach; u += step) {
       const x = cx + u * c - v * s;
@@ -78,11 +85,12 @@ export function halftone(
       if (x < x0 - step || x > x1 + step || y < y0 - step || y > y1 + step) continue;
       const k = value(x, y);
       if (k <= 0.03) continue;
-      ctx.beginPath();
-      ctx.arc(x, y, Math.min(1, k) * step * 0.62, 0, Math.PI * 2);
-      ctx.fill();
+      const r = Math.min(1, k) * step * 0.62;
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
     }
   }
+  ctx.fill();
 }
 
 /**
@@ -98,30 +106,29 @@ export function inkVoids(ctx: Ctx, x: number, y: number, w: number, h: number, p
   ctx.clip();
   ctx.fillStyle = paperColor;
   const n = Math.round(((w * h) / 140) * density);
+  const buckets = [new Path2D(), new Path2D(), new Path2D()];
+  const alphas = [0.58, 0.75, 0.92];
   for (let i = 0; i < n; i += 1) {
     const px = x + random() * w;
     const py = y + random() * h;
     const r = size * (0.3 + random() * random() * 1.6);
-    ctx.globalAlpha = 0.5 + random() * 0.5;
-    ctx.beginPath();
-    ctx.ellipse(px, py, r * (1 + random()), r, random() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
+    const alpha = 0.5 + random() * 0.5;
+    const bucket = alpha < 0.67 ? buckets[0] : alpha < 0.84 ? buckets[1] : buckets[2];
+    const rx = r * (1 + random());
+    const angle = random() * Math.PI;
+    bucket.moveTo(px + Math.cos(angle) * rx, py + Math.sin(angle) * rx);
+    bucket.ellipse(px, py, rx, r, angle, 0, Math.PI * 2);
+  }
+  for (let b = 0; b < buckets.length; b += 1) {
+    ctx.globalAlpha = alphas[b];
+    ctx.fill(buckets[b]);
   }
   ctx.restore();
 }
 
-/** Grain over a cell: every pixel nudged a little, lighter or darker. */
+/** Grain over a cell via cached tile pattern (no GPU->CPU getImageData readback). */
 export function grain(ctx: Ctx, x: number, y: number, w: number, h: number, random: Random, amount = 10): void {
-  const image = ctx.getImageData(x, y, w, h);
-  const data = image.data;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue;
-    const n = (random() - 0.5) * amount;
-    data[i] = Math.max(0, Math.min(255, data[i] + n));
-    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
-    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n));
-  }
-  ctx.putImageData(image, x, y);
+  applyGrainPattern(ctx, x, y, w, h, random, (amount / 255) * 1.4);
 }
 
 /** A fold: a crease that caught the light on one side and the shadow on the other. */

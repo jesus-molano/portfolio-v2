@@ -1,7 +1,7 @@
 "use client";
 
 import { Environment } from "@react-three/drei";
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { AdditiveBlending, BackSide, Color } from "three";
 import { palette } from "@/design/tokens";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../shaders/environment";
 import { skyFragmentShader, skyVertexShader } from "../shaders/sky";
 import type { QualityTier } from "../useQualityTier";
+import { createNoiseTexture } from "./noiseTexture";
 import {
   ENVIRONMENT_LOOK,
   SKY_COLORS,
@@ -31,7 +32,11 @@ type Props = { tier: QualityTier; intensity: number };
  * whenever the children change, so a parent re-render must not reach it.
  */
 export const SkyEnvironment = memo(function SkyEnvironment({ tier, intensity }: Props) {
-  const sky = useMemo(() => createSkyUniforms(), []);
+  const sky = useMemo(
+    () => ({ ...createSkyUniforms(), uCloudNoise: { value: createNoiseTexture() } }),
+    [],
+  );
+  useEffect(() => () => sky.uCloudNoise.value.dispose(), [sky]);
   // Rendered once, so the clouds take full detail on every tier.
   const skyDefines = useMemo(() => cloudDefines("high"), []);
   const ground = useMemo(

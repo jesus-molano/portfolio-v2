@@ -42,7 +42,7 @@ import { trivisionFragmentShader, trivisionVertexShader } from "../shaders/trivi
 import { beatP } from "../timelineKeys";
 import { prismAngle, rippleAngle, TRIVISION } from "../trivision";
 import { paintCafeRoom, paintCafeSign, ROOM, SIGN } from "./art/cafe";
-import { paintCloudSigns, paintPiece, paintTrivision, PIECE } from "./art/cloud";
+import { paintCloudSigns, paintTrivisionSteps, PIECE } from "./art/cloud";
 import { pickPane } from "./art/windows";
 import { instancedBoardVertexShader } from "./instanced";
 import type { NightSet, SetProps } from "./types";
@@ -175,9 +175,10 @@ function CloudSet({ work, tier, timeline, index }: SetProps) {
         index,
         () =>
           (function* () {
-            const faces = toTexture(forTier(paintTrivision(board.faces, board.pieces), !high), 8);
+            const painted = yield* paintTrivisionSteps(board.faces, board.pieces);
+            const faces = toTexture(forTier(painted.faces, !high), 8);
+            const piece = toTexture(painted.piece, 4);
             yield;
-            const piece = toTexture(paintPiece(board.faces[1], board.pieces), 4);
             const signs = toTexture(paintCloudSigns(board.nameplate), 4);
             const cafe = toTexture(paintCafeSign(board.cafe), 4);
             yield;
@@ -196,6 +197,15 @@ function CloudSet({ work, tier, timeline, index }: SetProps) {
   );
   const uniforms = useMemo(() => {
     const fog = () => UniformsUtils.clone(UniformsLib.fog);
+    return {
+      frame: { ...fog(), ...floods, uColor: { value: new Color("#2b2340") }, uAmbient: { value: new Color("#3a2d58") }, uRim: { value: new Color("#5a2a6a") }, uLift: { value: 0.8 } },
+      block: { ...fog(), ...floods, uColor: { value: new Color("#cdb8c9") }, uAmbient: { value: new Color("#30254c") }, uRim: { value: new Color("#ff6fb8") }, uLift: { value: 0.25 } },
+      glow: { ...fog(), uIntensity: { value: 1 }, uFogAmount: { value: 0.3 } },
+    };
+  }, [floods]);
+  // Split from static uniforms so R3F clones the real CanvasTextures on mount instead of null.
+  const artUniforms = useMemo(() => {
+    const fog = () => UniformsUtils.clone(UniformsLib.fog);
     const prisms = {
       ...fog(),
       ...floods,
@@ -207,14 +217,11 @@ function CloudSet({ work, tier, timeline, index }: SetProps) {
     };
     return {
       prisms,
-      frame: { ...fog(), ...floods, uColor: { value: new Color("#2b2340") }, uAmbient: { value: new Color("#3a2d58") }, uRim: { value: new Color("#5a2a6a") }, uLift: { value: 0.8 } },
-      block: { ...fog(), ...floods, uColor: { value: new Color("#cdb8c9") }, uAmbient: { value: new Color("#30254c") }, uRim: { value: new Color("#ff6fb8") }, uLift: { value: 0.25 } },
       signs: { ...fog(), uMap: { value: art?.signs ?? null }, uLevel: { value: 1 }, uIntensity: { value: 1.6 }, uFogAmount: { value: 0.3 } },
       cafe: { ...fog(), uMap: { value: art?.cafe ?? null }, uLevel: { value: 1 }, uIntensity: { value: 2.2 }, uFogAmount: { value: 0.2 } },
       room: { ...fog(), uMap: { value: art?.room ?? null }, uLevel: { value: 0.95 }, uIntensity: { value: 1.25 }, uFogAmount: { value: 0.25 } },
       // The piece is lit, capped and fogged by the face's own shader and uniforms, its own picture in uMap: once home it is the photo.
       piece: { ...prisms, uMap: { value: art?.piece ?? null } },
-      glow: { ...fog(), uIntensity: { value: 1 }, uFogAmount: { value: 0.3 } },
     };
   }, [floods, art]);
 
@@ -413,20 +420,20 @@ function CloudSet({ work, tier, timeline, index }: SetProps) {
           {/* The café's room behind the glass, and its sign over the canopy. */}
           <mesh position={[ROOM_X, 1.9, BLOCK_FRONT + 0.06]}>
             <planeGeometry args={[ROOM.w, ROOM.h]} />
-            <shaderMaterial uniforms={uniforms.room} vertexShader={signVertexShader} fragmentShader={signFragmentShader} fog />
+            <shaderMaterial uniforms={artUniforms.room} vertexShader={signVertexShader} fragmentShader={signFragmentShader} fog />
           </mesh>
           <mesh position={[CAFE_SIGN.x, CAFE_SIGN.y, BLOCK_FRONT + 0.3]}>
             <planeGeometry args={[CAFE_SIGN.w, (CAFE_SIGN.w * SIGN.h) / SIGN.w]} />
-            <shaderMaterial uniforms={uniforms.cafe} vertexShader={signVertexShader} fragmentShader={signFragmentShader} fog />
+            <shaderMaterial uniforms={artUniforms.cafe} vertexShader={signVertexShader} fragmentShader={signFragmentShader} fog />
           </mesh>
           <mesh position={[BOARD.x, BOARD.y - BOARD.h / 2 - 1.2, BOARD.z + 1.82]}>
             <planeGeometry args={[11, 0.9]} />
-            <shaderMaterial uniforms={uniforms.signs} vertexShader={signVertexShader} fragmentShader={signFragmentShader} fog />
+            <shaderMaterial uniforms={artUniforms.signs} vertexShader={signVertexShader} fragmentShader={signFragmentShader} fog />
           </mesh>
           <instancedMesh ref={prisms} args={[prism, undefined, TRIVISION.prisms]} frustumCulled={false}>
             <primitive object={angles} attach="geometry-attributes-aAngle" />
             <primitive object={slices} attach="geometry-attributes-aSlice" />
-            <shaderMaterial uniforms={uniforms.prisms} vertexShader={trivisionVertexShader} fragmentShader={trivisionFragmentShader} fog />
+            <shaderMaterial uniforms={artUniforms.prisms} vertexShader={trivisionVertexShader} fragmentShader={trivisionFragmentShader} fog />
           </instancedMesh>
         </>
       ) : null}
@@ -448,7 +455,7 @@ function CloudSet({ work, tier, timeline, index }: SetProps) {
       <group ref={piece} visible={false}>
         {art ? (
           <mesh geometry={pieceGeo} position-z={-0.07}>
-            <shaderMaterial uniforms={uniforms.piece} vertexShader={pieceVertexShader} fragmentShader={trivisionFragmentShader} fog />
+            <shaderMaterial uniforms={artUniforms.piece} vertexShader={pieceVertexShader} fragmentShader={trivisionFragmentShader} fog />
           </mesh>
         ) : null}
       </group>

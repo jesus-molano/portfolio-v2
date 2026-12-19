@@ -15,7 +15,7 @@ import type { Random } from "./print";
 
 /** The room, in metres: as wide as the café's run of glass and as tall as its panes. */
 export const ROOM = { w: 24.1, h: 2.3 } as const;
-const PX = 170;
+const PX = 168;
 export const ROOM_CANVAS = { w: Math.round(ROOM.w * PX), h: Math.round(ROOM.h * PX) } as const;
 
 /** The sign, in metres, and its canvas. */

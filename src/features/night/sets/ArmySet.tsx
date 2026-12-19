@@ -25,7 +25,7 @@ import { type Glow, type GlowHandle, Glows } from "../parts/Glows";
 import { type NightPalm, NightPalms } from "../parts/NightPalms";
 import { beamFragmentShader, beamVertexShader } from "../shaders/beam";
 import { boardFragmentShader, boardVertexShader, structureFragmentShader } from "../shaders/board";
-import { ARMY_GIRDER, ARMY_HOLE, ARMY_POSTER, ARMY_STEEL, armyFaces, paintArmyPoster } from "./art/army";
+import { ARMY_GIRDER, ARMY_HOLE, ARMY_POSTER, ARMY_STEEL, armyFaces, paintArmyPosterSteps } from "./art/army";
 import { ArmyProps } from "./army/props";
 import { instancedBoardVertexShader } from "./instanced";
 import type { NightSet, SetProps } from "./types";
@@ -174,7 +174,12 @@ function ArmySet({ work, tier, timeline, index }: SetProps) {
       paintSet(
         armyFaces(),
         index,
-        () => () => ({ poster: toTexture(forTier(paintArmyPoster(board), !high), 8) }),
+        () =>
+          (function* () {
+            const canvas = yield* paintArmyPosterSteps(board);
+            yield;
+            return { poster: toTexture(forTier(canvas, !high), 8) };
+          })(),
         setArt,
         (made) => made.poster.dispose(),
       ),
@@ -186,14 +191,25 @@ function ArmySet({ work, tier, timeline, index }: SetProps) {
   const uniforms = useMemo(() => {
     const fog = () => UniformsUtils.clone(UniformsLib.fog);
     return {
-      // A low, near-neutral night on the paper, so the cream stays cream and the sodium pools carry the face.
-      poster: { ...fog(), ...posterFloods, uMap: { value: art?.poster ?? null }, uAmbient: { value: new Color("#2f2a4a") }, uEmissive: { value: 0.05 }, uLift: { value: 2.1 } },
       structure: { ...fog(), ...floods, uColor: { value: new Color(palette.asphalt) }, uAmbient: { value: new Color("#3a2c5a") }, uRim: { value: new Color("#5a2a5a") }, uLift: { value: 1.2 } },
       // The painted girder's olive, its top chord catching a warm light like the painted one.
       truss: { ...fog(), ...floods, uColor: { value: new Color(ARMY_STEEL.base) }, uAmbient: { value: new Color("#4a4652") }, uRim: { value: new Color(ARMY_STEEL.light).multiplyScalar(0.55) }, uLift: { value: 1.3 } },
       beam: { ...fog(), uColor: { value: new Color(palette.sodiumNight).multiplyScalar(0.16) }, uLevel: { value: 1 } },
     };
-  }, [floods, posterFloods, art]);
+  }, [floods]);
+  // Split from static uniforms so R3F clones the real CanvasTexture on mount instead of null.
+  const posterUniforms = useMemo(
+    () => ({
+      ...UniformsUtils.clone(UniformsLib.fog),
+      ...posterFloods,
+      // A low, near-neutral night on the paper, so the cream stays cream and the sodium pools carry the face.
+      uMap: { value: art?.poster ?? null },
+      uAmbient: { value: new Color("#2f2a4a") },
+      uEmissive: { value: 0.05 },
+      uLift: { value: 2.1 },
+    }),
+    [posterFloods, art],
+  );
 
   const structure = useMemo(() => structureItems(), []);
   const lampGlows = useMemo<Glow[]>(
@@ -306,7 +322,7 @@ function ArmySet({ work, tier, timeline, index }: SetProps) {
         {art ? (
           <mesh position={[0, 0, -0.15]}>
             <planeGeometry args={[FRAME.w, FRAME.h, 4, 2]} />
-            <shaderMaterial uniforms={uniforms.poster} vertexShader={boardVertexShader} fragmentShader={boardFragmentShader} fog />
+            <shaderMaterial uniforms={posterUniforms} vertexShader={boardVertexShader} fragmentShader={boardFragmentShader} fog />
           </mesh>
         ) : null}
         {/* The launching nose, out of the tear over the far bank. */}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Color, type Mesh, UniformsLib, UniformsUtils, Vector3 } from "three";
 import { palette } from "@/design/tokens";
+import { createNoiseTexture } from "@/features/hero/scene/noiseTexture";
 import { HEADLIGHT } from "./carPath";
 import { night } from "./nightState";
 import type { NightSet } from "./sets/types";
@@ -25,25 +26,25 @@ export function Street({ sets }: { sets: readonly NightSet[] }) {
   const far = useRef<Mesh>(null);
   const lastStop = useRef(-1);
   const uniforms = useMemo(
-    () =>
-      UniformsUtils.merge([
-        UniformsLib.fog,
-        {
-          uBase: { value: new Color("#1d1430") },
-          uLine: { value: new Color("#8f86a8") },
-          uLightPos: { value: Array.from({ length: WET_ROAD_LIGHTS }, () => new Vector3()) },
-          uLightColor: { value: Array.from({ length: WET_ROAD_LIGHTS }, () => new Color()) },
-          uLightLevel: { value: new Array<number>(WET_ROAD_LIGHTS).fill(0) },
-          uKerbNear: { value: 1.9 },
-          uKerbFar: { value: -5.4 },
-          uWet: { value: 1 },
-          uCarX: { value: 0 },
-          uHeadColor: { value: new Color(HEADLIGHT) },
-          uHeadLevel: { value: 0.55 },
-        },
-      ]),
+    () => ({
+      ...UniformsUtils.merge([UniformsLib.fog]),
+      // Kept outside UniformsUtils.merge so it does not clone and orphan the texture handle.
+      uBase: { value: new Color("#1d1430") },
+      uLine: { value: new Color("#8f86a8") },
+      uLightPos: { value: Array.from({ length: WET_ROAD_LIGHTS }, () => new Vector3()) },
+      uLightColor: { value: Array.from({ length: WET_ROAD_LIGHTS }, () => new Color()) },
+      uLightLevel: { value: new Array<number>(WET_ROAD_LIGHTS).fill(0) },
+      uKerbNear: { value: 1.9 },
+      uKerbFar: { value: -5.4 },
+      uWet: { value: 1 },
+      uCarX: { value: 0 },
+      uHeadColor: { value: new Color(HEADLIGHT) },
+      uHeadLevel: { value: 0.55 },
+      uNoise: { value: createNoiseTexture() },
+    }),
     [],
   );
+  useEffect(() => () => uniforms.uNoise.value.dispose(), [uniforms]);
 
   // eslint-disable-next-line react-hooks/immutability -- per-frame scene state, the R3F pattern
   useFrame(() => {

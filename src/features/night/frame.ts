@@ -137,6 +137,126 @@ function fits(b: { x0: number; x1: number; y0: number; y1: number }, safe: SafeR
   return b.x1 - b.x0 <= safe.x1 - safe.x0 && b.y1 - b.y0 <= safe.y1 - safe.y0;
 }
 
+type FitCache = {
+  valid: boolean;
+  pos0: number;
+  pos1: number;
+  pos2: number;
+  look0: number;
+  look1: number;
+  look2: number;
+  fov: number;
+  track: number | undefined;
+  fit: number | undefined;
+  aspect: number;
+  sx0: number;
+  sx1: number;
+  sy0: number;
+  sy1: number;
+  maxBack: number;
+  centre: boolean;
+  subjectLen: number;
+  subjectCoords: number[];
+  result: Pose | null;
+};
+
+const fitCache: FitCache = {
+  valid: false,
+  pos0: 0,
+  pos1: 0,
+  pos2: 0,
+  look0: 0,
+  look1: 0,
+  look2: 0,
+  fov: 0,
+  track: undefined,
+  fit: undefined,
+  aspect: 0,
+  sx0: 0,
+  sx1: 0,
+  sy0: 0,
+  sy1: 0,
+  maxBack: 0,
+  centre: false,
+  subjectLen: 0,
+  subjectCoords: [],
+  result: null,
+};
+
+function matchesFitCache(pose: Pose, subject: readonly Vec3[], aspect: number, safe: SafeRect, maxBack: number, centre: boolean): boolean {
+  if (!fitCache.valid || fitCache.result === null) return false;
+  if (
+    fitCache.pos0 !== pose.position[0] ||
+    fitCache.pos1 !== pose.position[1] ||
+    fitCache.pos2 !== pose.position[2] ||
+    fitCache.look0 !== pose.look[0] ||
+    fitCache.look1 !== pose.look[1] ||
+    fitCache.look2 !== pose.look[2] ||
+    fitCache.fov !== pose.fov ||
+    !Object.is(fitCache.track, pose.track) ||
+    !Object.is(fitCache.fit, pose.fit) ||
+    fitCache.aspect !== aspect ||
+    fitCache.sx0 !== safe.x0 ||
+    fitCache.sx1 !== safe.x1 ||
+    fitCache.sy0 !== safe.y0 ||
+    fitCache.sy1 !== safe.y1 ||
+    fitCache.maxBack !== maxBack ||
+    fitCache.centre !== centre ||
+    fitCache.subjectLen !== subject.length
+  ) {
+    return false;
+  }
+  const coords = fitCache.subjectCoords;
+  for (let i = 0; i < subject.length; i += 1) {
+    const point = subject[i];
+    const base = i * 3;
+    if (coords[base] !== point[0] || coords[base + 1] !== point[1] || coords[base + 2] !== point[2]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function storeFitCache(
+  pose: Pose,
+  subject: readonly Vec3[],
+  aspect: number,
+  safe: SafeRect,
+  maxBack: number,
+  centre: boolean,
+  result: Pose,
+): Pose {
+  fitCache.valid = true;
+  fitCache.pos0 = pose.position[0];
+  fitCache.pos1 = pose.position[1];
+  fitCache.pos2 = pose.position[2];
+  fitCache.look0 = pose.look[0];
+  fitCache.look1 = pose.look[1];
+  fitCache.look2 = pose.look[2];
+  fitCache.fov = pose.fov;
+  fitCache.track = pose.track;
+  fitCache.fit = pose.fit;
+  fitCache.aspect = aspect;
+  fitCache.sx0 = safe.x0;
+  fitCache.sx1 = safe.x1;
+  fitCache.sy0 = safe.y0;
+  fitCache.sy1 = safe.y1;
+  fitCache.maxBack = maxBack;
+  fitCache.centre = centre;
+  fitCache.subjectLen = subject.length;
+  const coords = fitCache.subjectCoords;
+  coords.length = subject.length * 3;
+  for (let i = 0; i < subject.length; i += 1) {
+    const point = subject[i];
+    const base = i * 3;
+    coords[base] = point[0];
+    coords[base + 1] = point[1];
+    coords[base + 2] = point[2];
+  }
+  fitCache.result = result;
+  return result;
+}
+
 /**
  * Fits a pose to a subject (the board's corners) on a screen of `aspect`:
  * dolly back until the subject's size fits `safe` (at most `maxBack`
@@ -147,10 +267,14 @@ function fits(b: { x0: number; x1: number; y0: number; y1: number }, safe: SafeR
  * centring on would jump by the subject's offset (rig.ts).
  */
 export function fitPose(pose: Pose, subject: readonly Vec3[], aspect: number, safe: SafeRect, maxBack: number, centre = false): Pose {
+  // Single-slot cache: rigPose calls this every frame with identical inputs during holds.
+  if (matchesFitCache(pose, subject, aspect, safe, maxBack, centre)) {
+    return fitCache.result!;
+  }
   place(pose, 0, pose.fov, aspect);
   const initial = bounds(subject);
   const inside = initial.x0 >= safe.x0 && initial.x1 <= safe.x1 && initial.y0 >= safe.y0 && initial.y1 <= safe.y1;
-  if (inside && !centre) return pose;
+  if (inside && !centre) return storeFitCache(pose, subject, aspect, safe, maxBack, centre, pose);
 
   let back = 0;
   let fov = pose.fov;
@@ -207,7 +331,8 @@ export function fitPose(pose: Pose, subject: readonly Vec3[], aspect: number, sa
     .addScaledVector(forward, depth)
     .addScaledVector(right, dx)
     .addScaledVector(up, dy);
-  return { position: [position.x, position.y, position.z], look: [look.x, look.y, look.z], fov, track: pose.track, fit: pose.fit };
+  const result: Pose = { position: [position.x, position.y, position.z], look: [look.x, look.y, look.z], fov, track: pose.track, fit: pose.fit };
+  return storeFitCache(pose, subject, aspect, safe, maxBack, centre, result);
 }
 
 /** Where world points land on screen for a pose, as viewport fractions (x right, y down). */
