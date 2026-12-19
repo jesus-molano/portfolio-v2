@@ -7,6 +7,13 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  transition: opacity 150ms ease;
+}
+
+/* Hide fixed chrome while the radio wheel is open so its close button never overlaps EN/ES. */
+:global(html[data-radio-open]) .controls {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /*

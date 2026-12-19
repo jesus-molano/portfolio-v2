@@ -45,6 +45,11 @@ export function saveHref(save: Save): string {
   return `#${save.target}`;
 }
 
+/** True when loading this save requires the hero's 3D scene to be ready first. */
+export function saveNeedsHero(save: Pick<Save, "id">): boolean {
+  return save.id === "hero";
+}
+
 export type SlotKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Home" | "End";
 
 /**

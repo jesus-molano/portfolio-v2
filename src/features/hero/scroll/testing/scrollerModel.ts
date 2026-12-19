@@ -32,7 +32,6 @@ import {
   strokeMove,
 } from "../gate";
 import {
-  activeWindow,
   buildWalls,
   cardWall,
   frontier,
@@ -922,9 +921,4 @@ export function simulate(lines: string[][], source: Source, options: SimOptions 
   result.lastInput = lastInput;
   result.targetAtStop = targetAtStop;
   return result;
-}
-
-/** Start of a card's active window, for assertions. */
-export function cardStart(timeline: FilmTimeline, card: number): number {
-  return activeWindow(timeline.beats[card]).from;
 }

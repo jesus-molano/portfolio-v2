@@ -15,7 +15,7 @@ pastel afterglow sky (lavender, pink, peach), deep-violet silhouettes instead of
 black, a wet causeway over pink water, palms, birds, film grain and huge
 typography. No striped suns, no neon grids. Phase 1 is the hero.
 
-Phase 2 (planned) continues the drive into the city at night. First the
+Phase 2 continues the drive into the city at night. First the
 work, in order, each employer with its own visual language: the army
 (2018-2021, combat engineer, Batallón de Zapadores XVI, Las Palmas) as a
 war-propaganda roadside billboard; PwC (2023-2024) as a

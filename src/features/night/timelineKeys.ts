@@ -12,8 +12,3 @@ export function beatP(timeline: StageTimeline, id: string, t = 0): number {
 export function keyAt(timeline: StageTimeline, id: string, t: number, pose: Pose): Key {
   return { ...pose, p: beatP(timeline, id, t) };
 }
-
-/** A stop's film range: from its first beat to its last. */
-export function stopRange(timeline: StageTimeline, stop: number): { from: number; to: number } {
-  return timeline.stops[stop];
-}

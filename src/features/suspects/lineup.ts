@@ -212,10 +212,6 @@ export function isCatId(value: string): value is CatId {
   return (CAT_IDS as readonly string[]).includes(value);
 }
 
-export function isSlotId(value: string): value is SlotId {
-  return (SLOT_IDS as readonly string[]).includes(value);
-}
-
 function fail(message: string): never {
   throw new Error(`public/interlude/manifest.json: ${message}`);
 }

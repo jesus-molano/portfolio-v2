@@ -13,9 +13,13 @@ function location(response: Response | undefined) {
 }
 
 describe("proxy", () => {
-  it("redirects the root to the negotiated locale", () => {
-    expect(location(proxy(request("/", "es-ES,es;q=0.9")))).toBe("http://localhost:3000/es");
-    expect(location(proxy(request("/")))).toBe("http://localhost:3000/en");
+  it("redirects the root to the negotiated locale with Vary: Accept-Language", () => {
+    const esRes = proxy(request("/", "es-ES,es;q=0.9"));
+    expect(location(esRes)).toBe("http://localhost:3000/es");
+    expect(esRes?.headers.get("vary")).toBe("Accept-Language");
+    const enRes = proxy(request("/"));
+    expect(location(enRes)).toBe("http://localhost:3000/en");
+    expect(enRes?.headers.get("vary")).toBe("Accept-Language");
   });
 
   it("leaves localized paths alone", () => {

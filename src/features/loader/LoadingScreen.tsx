@@ -22,7 +22,7 @@ import {
 } from "@/features/hero/sceneLoading";
 import { afterLoadHold, beginLoad, isLoadHolding } from "@/features/load/loadHold";
 import { LoadMenu } from "@/features/load/LoadMenu";
-import { QUICKEST, type Save, SAVES, saveHref } from "@/features/load/saves";
+import { QUICKEST, type Save, SAVES, saveHref, saveNeedsHero } from "@/features/load/saves";
 import type { SlotWords } from "@/features/load/slotWords";
 import { cueEntry, getEntryChoice, getServerEntryChoice, requestMusic, subscribeRadio } from "@/features/music/radio";
 import { findStation, formatFrequency, STATIONS } from "@/features/music/stations";
@@ -31,7 +31,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { type Locale, localeNames, locales } from "@/i18n/config";
 import type { Dictionary } from "@/i18n/dictionaries";
-import { clearFragment, goTo, pushFragment } from "@/lib/navigate";
+import { clearFragment, goTo, LANG_SWITCH_KEY, pushFragment } from "@/lib/navigate";
 import styles from "./LoadingScreen.module.css";
 import { canChoose, itemState, longestEm, MENU_ITEMS, type MenuItem, menuMove, moveSelection } from "./menu";
 import { smoothProgress } from "./smoothProgress";
@@ -144,6 +144,8 @@ export function LoadingScreen({ dict, settings, load, words: slotWords, lang, ar
   /** The phase and the slow flag as of the last render, for event handlers. */
   const phaseRef = useRef<Phase>("loading");
   const slowRef = useRef(false);
+  /** Preserves an in-page language switch across React StrictMode's dev double-mount after sessionStorage is cleared. */
+  const skipLangRef = useRef(false);
   const shownAt = useRef(0);
   const progressAt = useRef(0);
   const root = useRef<HTMLDivElement>(null);
@@ -182,21 +184,33 @@ export function LoadingScreen({ dict, settings, load, words: slotWords, lang, ar
   const held = hovered || focused;
   const loading = { loaded, slow };
 
-  // Start at the top of the drive, with the focus on NEW GAME.
+  // Start at the top of the drive, with the focus on NEW GAME (or skip straight in after an in-page language switch).
   useEffect(() => {
     shownAt.current = performance.now();
     progressAt.current = shownAt.current;
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-    goTo(0, { focus: null });
-    buttons.current[0]?.focus({ preventScroll: true });
-    // Back from the other language with the settings open: open them again.
+    let switchedLang = skipLangRef.current;
     let reopen = false;
     try {
+      if (!switchedLang && sessionStorage.getItem(LANG_SWITCH_KEY) === "1") {
+        switchedLang = true;
+        skipLangRef.current = true;
+        sessionStorage.removeItem(LANG_SWITCH_KEY);
+      }
       reopen = sessionStorage.getItem(REOPEN_KEY) === "1";
       sessionStorage.removeItem(REOPEN_KEY);
     } catch {
       // Blocked storage: the menu, as usual.
     }
+    if (switchedLang) {
+      phaseRef.current = "gone";
+      markEntered("pointer");
+      const timer = setTimeout(() => setPhase("gone"), 0);
+      return () => clearTimeout(timer);
+    }
+    goTo(0, { focus: null });
+    buttons.current[0]?.focus({ preventScroll: true });
+    // Back from the other language with the settings open: open them again.
     if (reopen && panel.current && !panel.current.open) {
       buttons.current[SETTINGS]?.focus({ preventScroll: true });
       panel.current.showModal();
@@ -474,14 +488,21 @@ export function LoadingScreen({ dict, settings, load, words: slotWords, lang, ar
    */
   const loadSave = (save: Save, event: MouseEvent<HTMLAnchorElement>, picture: string) => {
     event.preventDefault();
-    if (!canEnterNow()) return;
+    if (phaseRef.current === "leaving" || phaseRef.current === "gone") return;
+    if (saveNeedsHero(save) && !canEnterNow()) return;
     const via = event.detail > 0 ? "pointer" : "key";
-    if (save.id === "hero") clearFragment();
-    else {
-      if (window.location.hash !== saveHref(save)) pushFragment(saveHref(save));
-      beginLoad(save, { mode: "start", via, picture });
+    if (save.id === "hero") {
+      clearFragment();
+      enter(true, via);
+      return;
     }
-    enter(true, via);
+    if (window.location.hash !== saveHref(save)) pushFragment(saveHref(save));
+    beginLoad(save, { mode: "start", via, picture });
+    // Non-hero saves do not depend on the hero's 3D models: leave the start menu immediately under LoadCurtain.
+    phaseRef.current = "leaving";
+    requestMusic(true);
+    markEntered(via);
+    setPhase("leaving");
   };
 
   const describe = (item: MenuItem): string => {

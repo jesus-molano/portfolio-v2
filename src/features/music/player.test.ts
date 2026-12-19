@@ -693,6 +693,63 @@ describe("the radio behind the pause menu", () => {
       expect(ctx.sources.size).toBe(2);
       expect(playing().map((deck) => deck.src)).toEqual(["/music/x.mp3"]);
     });
+
+    it("does not create an AudioContext when tuning off an already-off radio", async () => {
+      const player = createPlayer()!;
+      await player.tune(null, { crackle: true });
+      expect(FakeContext.last).toBeNull();
+    });
+
+    it("reloads the same station on retry after every track failed", async () => {
+      const onError = vi.fn();
+      const onTrack = vi.fn();
+      const player = createPlayer({ onError, onTrack })!;
+      await player.tune(STATION, { crackle: false, fromTop: true });
+      const [deck] = FakeAudio.all;
+      deck.broken = true;
+      deck.paused = true;
+      deck.emit("error");
+      expect(onError).toHaveBeenCalledWith(STATION.id);
+
+      // Network recovers: retrying the same station reloads it and plays again.
+      deck.broken = false;
+      const loadSpy = vi.spyOn(deck, "load");
+      onTrack.mockClear();
+      await player.tune(STATION, { crackle: false });
+      expect(loadSpy).toHaveBeenCalled();
+      expect(onTrack).toHaveBeenCalledWith(STATION.id, expect.any(Number));
+      expect(playing()).toHaveLength(1);
+    });
+
+    it("reports onError when tab resume playback is rejected", async () => {
+      const onError = vi.fn();
+      const player = createPlayer({ onError })!;
+      await player.tune(STATION, { crackle: false });
+      finishFades();
+      player.setHidden(true);
+      const deck = FakeAudio.all[0];
+      deck.play = () => Promise.reject(new Error("NotAllowedError"));
+      player.setHidden(false);
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(STATION.id));
+    });
+
+    it("ignores a stale play rejection after switching to another station", async () => {
+      const onError = vi.fn();
+      const player = createPlayer({ onError })!;
+      await player.tune(STATION, { crackle: false });
+      finishFades();
+      player.setHidden(true);
+      let rejectOld!: (error: Error) => void;
+      const oldDeck = FakeAudio.all[0];
+      oldDeck.play = () => new Promise((_, reject) => { rejectOld = reject; });
+      player.setHidden(false);
+      // Switch to OTHER before oldDeck's resume promise rejects.
+      await player.tune(OTHER, { crackle: false });
+      rejectOld(new Error("AbortError"));
+      await Promise.resolve();
+      expect(onError).not.toHaveBeenCalled();
+      expect(playing().map((deck) => deck.src)).toEqual(["/music/x.mp3"]);
+    });
   });
 });
 

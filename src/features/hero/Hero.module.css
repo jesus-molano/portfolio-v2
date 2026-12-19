@@ -1122,8 +1122,8 @@
     var(--va-color-cyan) calc(var(--lim, 0) * 360deg),
     color-mix(in srgb, var(--va-color-cyan) 28%, transparent) 0
   );
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 0.2em), #000 calc(100% - 0.19em));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 0.2em), #000 calc(100% - 0.19em));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 0.2em), var(--va-finale-mask) calc(100% - 0.19em));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 0.2em), var(--va-finale-mask) calc(100% - 0.19em));
 }
 
 .sign span {
@@ -1591,6 +1591,17 @@
 
 .endCue[data-visible] {
   opacity: 1;
+}
+
+@media (max-width: 480px) {
+  .cue,
+  .endCue {
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+    letter-spacing: 0.16em;
+  }
 }
 
 /*

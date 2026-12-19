@@ -36,13 +36,24 @@ const ASSET_CACHE = {
   load: "public, max-age=86400",
 } as const;
 
+const SECURITY_HEADERS = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+] as const;
+
 const nextConfig: NextConfig = {
   async headers() {
-    if (process.env.NODE_ENV === "development") return [];
-    return Object.entries(ASSET_CACHE).map(([folder, value]) => ({
-      source: `/${folder}/:path*`,
-      headers: [{ key: "Cache-Control", value }],
-    }));
+    const security = [{ source: "/:path*", headers: [...SECURITY_HEADERS] }];
+    if (process.env.NODE_ENV === "development") return security;
+    return [
+      ...security,
+      ...Object.entries(ASSET_CACHE).map(([folder, value]) => ({
+        source: `/${folder}/:path*`,
+        headers: [{ key: "Cache-Control", value }],
+      })),
+    ];
   },
 };
 

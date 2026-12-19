@@ -81,8 +81,3 @@ export function capsRun(text: string, tracking = 0): { starts: number[]; ends: n
   });
   return { starts, ends, length: pen };
 }
-
-/** A run's width in em, kerned, without tracking. */
-export function runEm(text: string): number {
-  return capsRun(text).length;
-}

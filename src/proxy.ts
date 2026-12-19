@@ -20,7 +20,10 @@ export function proxy(request: NextRequest) {
 
   const locale = negotiateLocale(request.headers.get("accept-language"));
   url.pathname = `/${locale}${pathname === "/" ? "" : pathname}`;
-  return NextResponse.redirect(url);
+  const response = NextResponse.redirect(url);
+  // Negotiated redirects vary by Accept-Language so shared caches never serve one locale to another.
+  response.headers.set("Vary", "Accept-Language");
+  return response;
 }
 
 export const config = {

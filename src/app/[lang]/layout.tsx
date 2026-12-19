@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Bebas_Neue,
   Bowlby_One,
@@ -17,6 +17,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import "lenis/dist/lenis.css";
 import "../globals.css";
+import { palette } from "@/design/tokens";
 import { TokensStyle } from "@/design/TokensStyle";
 import { PageControls } from "@/components/PageControls";
 import { SmoothScroll } from "@/features/hero/scroll/SmoothScroll";
@@ -193,6 +194,10 @@ const fontVariables = [
 const NO_JS_STYLE = "[data-letter],[data-line]{opacity:1}[data-loader]{display:none}";
 
 type Params = Promise<{ lang: string }>;
+
+export const viewport: Viewport = {
+  themeColor: palette.night,
+};
 
 export function generateStaticParams() {
   return locales.map((lang) => ({ lang }));

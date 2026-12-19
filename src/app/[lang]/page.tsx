@@ -7,6 +7,7 @@ import { Horizon } from "@/features/loader/Horizon";
 import { LoadingScreen } from "@/features/loader/LoadingScreen";
 import { hasLocale } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
+import { serializeJsonLd, structuredData } from "@/lib/structuredData";
 import { HomeMain } from "./HomeMain";
 
 export default async function HomePage({ params }: { params: Promise<{ lang: string }> }) {
@@ -23,6 +24,10 @@ export default async function HomePage({ params }: { params: Promise<{ lang: str
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData(lang, dict)) }}
+      />
       {/* Outside <main>: main is inert while the loading screen is up. */}
       <LoadingScreen
         dict={dict.loader}

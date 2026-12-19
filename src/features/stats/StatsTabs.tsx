@@ -455,6 +455,7 @@ export function StatsPanel({ tab: id, children }: { tab: StatsTab; children: Rea
       className={styles.tabPanel}
       data-tab-panel
       data-active={id === tab}
+      inert={enhanced && id !== tab ? true : undefined}
       role={enhanced ? "tabpanel" : undefined}
       aria-labelledby={enhanced ? TAB_IDS[id] : undefined}
       tabIndex={enhanced ? 0 : undefined}

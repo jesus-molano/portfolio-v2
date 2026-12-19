@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { BlendFunction, Effect, EffectAttribute } from "postprocessing";
 
 /**
@@ -30,5 +30,6 @@ class NanGuardEffect extends Effect {
 
 export function NanGuard() {
   const effect = useMemo(() => new NanGuardEffect(), []);
+  useEffect(() => () => effect.dispose(), [effect]);
   return <primitive object={effect} dispose={null} />;
 }

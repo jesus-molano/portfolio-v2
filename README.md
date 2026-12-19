@@ -9,20 +9,23 @@ and Spanish (`/es`).
 
 ## The page, in order
 
-1. **Loading screen.** A cold open: his name as the game logo, a card of
-   tips and trivia, and the way in, with the radio on or off.
+1. **Start menu (loading screen).** A cold open over the sunset causeway:
+   NEW GAME (with radio), CONTINUE (silent), LOAD GAME (save slots to jump
+   straight to any chapter), SETTINGS (audio, subtitles, language, controls)
+   and a card of tips and trivia.
 2. **The hero.** A WebGL drive over a causeway at sunset toward an art-deco
    skyline. Scrolling, swiping or the keys move the film, and every subtitle
    waits until you have read it. A radio wheel with six stations of licensed
    music opens with a held right-click, Q, a long-press or the RADIO button.
 3. **The Usual Suspects.** A police line-up of his four cats against a
-   height chart, and one complaint.
+   height chart turned character select: every cat refuses, only Jesús can be
+   chosen.
 4. **The career city.** Main story: the car drives on through the island
    at night, and every job has its own sign (a war-propaganda billboard, a
    hotel's neon blade, a rotating trivision, torn wheat-paste posters and
-   an art-deco tower on air), each one a link.
+   an art-deco tower on air), each one a link (or a service record popover).
 5. **STATS.** The game pauses: a pause menu with his player profile, a map
-   of where he has worked (on site or remote), his favourites and real
+   of where he has worked (on site or remote), his achievement tree and real
    settings (the radio, the controls, the subtitle size, the language).
 6. **The Afterglow.** A beach-deco cinema at night, his side projects on the
    posters.
@@ -30,8 +33,9 @@ and Spanish (`/es`).
    LinkedIn, then every licence credit, the typefaces and what the site is
    built with.
 
-With reduced motion the hero is one still frame and its script runs as text;
-without WebGL the page stays readable over a CSS sky.
+With reduced motion the hero and the career city show as static plates with
+their full text; without WebGL the hero falls back to a CSS sky and the career
+city shows the same readable plates.
 
 ## Run
 

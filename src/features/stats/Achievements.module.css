@@ -33,7 +33,7 @@
 }
 
 .title {
-  font: 500 11px/1 var(--va-font-mono);
+  font: 500 11px/1.5 var(--va-font-mono);
   letter-spacing: 0.26em;
   color: var(--va-color-text-muted);
 }
@@ -41,6 +41,7 @@
 .count {
   font-weight: 700;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--va-color-sodium);
 }
 
