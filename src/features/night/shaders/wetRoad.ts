@@ -33,25 +33,21 @@ export const wetRoadFragmentShader = /* glsl */ `
   uniform float uCarX;
   uniform vec3 uHeadColor;
   uniform float uHeadLevel;
+  uniform sampler2D uNoise;
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
   varying vec3 vWorld;
   varying float vFogDepth;
 
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743);
-  }
+  const float ROAD_NOISE_INV = 1.0 / 256.0;
 
+  // 1-tap cubic-smooth noise from the shared 256×256 RGBA texture.
   float noise(vec2 p) {
     vec2 i = floor(p);
     vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash(i);
-    float b = hash(i + vec2(1.0, 0.0));
-    float c = hash(i + vec2(0.0, 1.0));
-    float d = hash(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    f = f * f * (3.0 - 2.0 * f);
+    return texture2D(uNoise, (i + f + 0.5) * ROAD_NOISE_INV).r;
   }
 
   void main() {
@@ -70,7 +66,7 @@ export const wetRoadFragmentShader = /* glsl */ `
       + (1.0 - smoothstep(0.05, 0.08, abs(vWorld.z - (uKerbFar + 0.3))));
     color = mix(color, uLine, clamp(centre + edge, 0.0, 1.0) * 0.55);
 
-    vec3 view = cameraPosition - vWorld;
+    vec2 camXZ = cameraPosition.xz;
     for (int i = 0; i < LIGHTS; i++) {
       float level = uLightLevel[i];
       if (level <= 0.0) continue;
@@ -79,19 +75,18 @@ export const wetRoadFragmentShader = /* glsl */ `
       // under the segment from the camera to it, so it runs toward the viewer.
       vec3 M = vec3(L.x, -L.y, L.z);
       vec2 a = M.xz;
-      vec2 b = cameraPosition.xz;
-      vec2 ab = b - a;
+      vec2 ab = camXZ - a;
       float abLen2 = max(dot(ab, ab), 1e-4);
       float t = clamp(dot(p - a, ab) / abLen2, 0.0, 1.0);
       vec2 closest = a + ab * t;
-      float across = length(p - closest);
+      vec2 dAcross = p - closest;
       // Narrow across, long along; tighter in the puddles.
       float width = mix(0.55, 0.22, puddle) * (1.0 + t * 0.6);
-      float streak = exp(-(across * across) / (width * width));
+      float streak = exp(-dot(dAcross, dAcross) / (width * width));
       // Brightest near the point below the light, fading toward the camera.
       float along = exp(-t * 3.2) * smoothstep(0.0, 0.03, t + 0.02);
-      float dist = length(p - L.xz);
-      float pool = exp(-dist * dist / 9.0) * 0.35;
+      vec2 dPool = p - L.xz;
+      float pool = exp(-dot(dPool, dPool) / 9.0) * 0.35;
       color += uLightColor[i] * level * (streak * along * wet * 1.6 + pool);
     }
 

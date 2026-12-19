@@ -8,6 +8,8 @@
  * is deterministic: it takes the caller's `random`.
  */
 
+import { applyGrainPattern } from "./noisePattern";
+
 type Ctx = CanvasRenderingContext2D;
 export type Random = () => number;
 export type Pt = { x: number; y: number };
@@ -252,23 +254,27 @@ export function screen(ctx: Ctx, box: Box, step: number, angle: number, value: (
   ctx.fill();
 }
 
-/** The stock: its colour and fibre. */
+/** The stock: its colour and fibre, batched into two paths by tone. */
 export function stock(ctx: Ctx, w: number, h: number, color: string, random: Random): void {
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, w, h);
   const n = Math.round((w * h) / 700);
-  ctx.lineWidth = 0.8;
+  const light = new Path2D();
+  const dark = new Path2D();
   for (let i = 0; i < n; i += 1) {
     const x = random() * w;
     const y = random() * h;
     const a = random() * Math.PI;
     const l = 2 + random() * 7;
-    ctx.strokeStyle = random() < 0.5 ? "rgba(255, 252, 238, 0.08)" : "rgba(70, 45, 25, 0.07)";
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
-    ctx.stroke();
+    const target = random() < 0.5 ? light : dark;
+    target.moveTo(x, y);
+    target.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
   }
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = "rgba(255, 252, 238, 0.08)";
+  ctx.stroke(light);
+  ctx.strokeStyle = "rgba(70, 45, 25, 0.07)";
+  ctx.stroke(dark);
 }
 
 /** Specks of paper where the ink did not take, inside a box (call it right after that ink went down). */
@@ -278,29 +284,29 @@ export function inkVoids(ctx: Ctx, box: Box, paperColor: string, random: Random,
   ctx.save();
   ctx.fillStyle = paperColor;
   const n = Math.round(((w * h) / 150) * density);
+  const buckets = [new Path2D(), new Path2D(), new Path2D()];
+  const alphas = [0.53, 0.7, 0.87];
   for (let i = 0; i < n; i += 1) {
     const r = size * (0.3 + random() * random() * 1.7);
-    ctx.globalAlpha = 0.45 + random() * 0.5;
-    ctx.beginPath();
-    ctx.ellipse(box.x0 + random() * w, box.y0 + random() * h, r * (1 + random()), r, random() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
+    const alpha = 0.45 + random() * 0.5;
+    const bucket = alpha < 0.62 ? buckets[0] : alpha < 0.78 ? buckets[1] : buckets[2];
+    const cx = box.x0 + random() * w;
+    const cy = box.y0 + random() * h;
+    const rx = r * (1 + random());
+    const angle = random() * Math.PI;
+    bucket.moveTo(cx + Math.cos(angle) * rx, cy + Math.sin(angle) * rx);
+    bucket.ellipse(cx, cy, rx, r, angle, 0, Math.PI * 2);
+  }
+  for (let b = 0; b < buckets.length; b += 1) {
+    ctx.globalAlpha = alphas[b];
+    ctx.fill(buckets[b]);
   }
   ctx.restore();
 }
 
-/** Grain: every pixel nudged lighter or darker, a little more in the darks (the stone's tooth). */
+/** Grain via cached tile pattern (the stone's tooth, without GPU->CPU getImageData readback). */
 export function grain(ctx: Ctx, w: number, h: number, random: Random, amount = 12): void {
-  const image = ctx.getImageData(0, 0, w, h);
-  const data = image.data;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue;
-    const dark = 1.3 - (data[i] + data[i + 1] + data[i + 2]) / 1275;
-    const n = (random() - 0.5) * amount * dark;
-    data[i] = Math.max(0, Math.min(255, data[i] + n));
-    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
-    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n));
-  }
-  ctx.putImageData(image, 0, 0);
+  applyGrainPattern(ctx, 0, 0, w, h, random, (amount / 255) * 1.5);
 }
 
 /**

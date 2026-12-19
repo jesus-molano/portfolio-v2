@@ -81,6 +81,80 @@ function isKerbEdge(a: Vec2, b: Vec2): boolean {
   return (a[1] >= kerb && b[1] >= kerb) || (onRamp(a) && onRamp(b));
 }
 
+/** Pre-parsed RGB tuple from a #rrggbb hex colour. */
+function parseHex(hex: string): readonly [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** Alpha-blends a small axis-aligned rectangle into an RGBA ImageData buffer. */
+function blendRect(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  rw: number,
+  rh: number,
+  rgb: readonly [number, number, number],
+  alpha: number,
+) {
+  const ix0 = Math.max(0, Math.floor(x0));
+  const iy0 = Math.max(0, Math.floor(y0));
+  const ix1 = Math.min(w, Math.ceil(x0 + rw));
+  const iy1 = Math.min(h, Math.ceil(y0 + rh));
+  const inv = 1 - alpha;
+  const r = rgb[0] * alpha;
+  const g = rgb[1] * alpha;
+  const b = rgb[2] * alpha;
+  for (let y = iy0; y < iy1; y += 1) {
+    let idx = (y * w + ix0) * 4;
+    for (let x = ix0; x < ix1; x += 1) {
+      data[idx] = data[idx] * inv + r;
+      data[idx + 1] = data[idx + 1] * inv + g;
+      data[idx + 2] = data[idx + 2] * inv + b;
+      data[idx + 3] = 255;
+      idx += 4;
+    }
+  }
+}
+
+/** Writes an opaque rectangle into the surface map ImageData buffer. */
+function writeRect(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x0: number,
+  y0: number,
+  rw: number,
+  rh: number,
+  r: number,
+  g: number,
+) {
+  const ix0 = Math.max(0, Math.floor(x0));
+  const iy0 = Math.max(0, Math.floor(y0));
+  const ix1 = Math.min(w, Math.ceil(x0 + rw));
+  const iy1 = Math.min(h, Math.ceil(y0 + rh));
+  for (let y = iy0; y < iy1; y += 1) {
+    let idx = (y * w + ix0) * 4;
+    for (let x = ix0; x < ix1; x += 1) {
+      data[idx] = r;
+      data[idx + 1] = g;
+      data[idx + 2] = 0;
+      data[idx + 3] = 255;
+      idx += 4;
+    }
+  }
+}
+
+/** Adds an ellipse subpath to a Path2D without connecting to the previous subpath. */
+function addEllipse(path: Path2D, x: number, y: number, rx: number, ry: number, angle: number) {
+  const erx = Math.max(1e-4, rx);
+  const ery = Math.max(1e-4, ry);
+  path.moveTo(x + Math.cos(angle) * erx, y + Math.sin(angle) * erx);
+  path.ellipse(x, y, erx, ery, angle, 0, Math.PI * 2);
+}
+
 /**
  * The apron: packed reddish dirt under a scatter of black picón and grey
  * gravel, the track's two ruts with their tread and their pushed-up
@@ -146,7 +220,10 @@ export function paintApron(low: boolean): { color: HTMLCanvasElement; surface: H
     strokeAlong(c, line, TRACK.width, "#3b2f31", 0.55, depth);
     strokeAlong(s, line, TRACK.width, "rgb(90, 200, 0)", 0.85);
     strokeAlong(c, line, TRACK.width * 0.4, "#2a2129", 0.4, smoothNoise(random, 0.9));
-    // Tread: short bars across the rut every 7 cm.
+    // Tread: short bars across the rut, batched by colour and alpha bucket.
+    const treadLight = [new Path2D(), new Path2D(), new Path2D()];
+    const treadDark = [new Path2D(), new Path2D(), new Path2D()];
+    const bucketAlpha = [0.1, 0.19, 0.27];
     for (let i = 0; i < line.length - 1; i += 1) {
       const fade = Math.min(1, Math.max(0, (TRACK_LENGTH - (i * TRACK_LENGTH) / line.length) / TRACK.fade));
       const [x, z] = line[i];
@@ -155,34 +232,51 @@ export function paintApron(low: boolean): { color: HTMLCanvasElement; surface: H
       const ax = -(nz - z) / len;
       const az = (nx - x) / len;
       if (random() < 0.3) continue;
-      c.globalAlpha = (0.1 + random() * 0.18) * fade;
-      c.strokeStyle = i % 2 ? "#24191f" : "#58463f";
-      c.lineWidth = 0.025;
-      c.beginPath();
-      c.moveTo(x - ax * TRACK.width * 0.38, z - az * TRACK.width * 0.38);
-      c.lineTo(x + ax * TRACK.width * 0.38, z + az * TRACK.width * 0.38);
-      c.stroke();
+      const alpha = (0.1 + random() * 0.18) * fade;
+      const bucket = alpha < 0.15 ? 0 : alpha < 0.23 ? 1 : 2;
+      const path = i % 2 ? treadDark[bucket] : treadLight[bucket];
+      path.moveTo(x - ax * TRACK.width * 0.38, z - az * TRACK.width * 0.38);
+      path.lineTo(x + ax * TRACK.width * 0.38, z + az * TRACK.width * 0.38);
+    }
+    c.lineWidth = 0.025;
+    for (let b = 0; b < 3; b += 1) {
+      c.globalAlpha = bucketAlpha[b];
+      c.strokeStyle = "#24191f";
+      c.stroke(treadDark[b]);
+      c.strokeStyle = "#58463f";
+      c.stroke(treadLight[b]);
     }
     c.globalAlpha = 1;
   }
 
-  // Gravel: black picón, grey and red stone chips, lit from the floods' side.
-  const chips = Math.round((w * h) / 34);
+  // Gravel and picón drifts written directly to ImageData (avoids ~100k fillRect calls and rgb() string allocs).
   const chipTones = ["#2a2329", "#352c31", "#857868", "#6c5b4d", "#4f3832", "#968672", "#3f3434"];
+  const chipRgb = chipTones.map(parseHex);
+  const piconA = parseHex("#231d24");
+  const piconB = parseHex("#3a2a2a");
+  const sx = w / (APRON.x1 - APRON.x0);
+  const sy = h / (APRON.z1 - APRON.z0);
+  const ox = -APRON.x0 * sx;
+  const oy = -APRON.z0 * sy;
+  const cImg = c.getImageData(0, 0, w, h);
+  const sImg = s.getImageData(0, 0, w, h);
+  const cData = cImg.data;
+  const sData = sImg.data;
+  const chips = Math.round((w * h) / 34);
   const px = 1 / m;
   for (let i = 0; i < chips; i += 1) {
     const x = APRON.x0 + random() * (APRON.x1 - APRON.x0);
     const z = APRON.z0 + random() * (APRON.z1 - APRON.z0);
     const size = px * (0.8 + random() * random() * 3.2);
-    c.fillStyle = chipTones[Math.floor(random() * chipTones.length)];
-    c.globalAlpha = 0.55 + random() * 0.45;
-    c.fillRect(x, z, size, size * (0.6 + random() * 0.6));
+    const rw = size * sx;
+    const rh = size * (0.6 + random() * 0.6) * sy;
+    const rgb = chipRgb[Math.floor(random() * chipRgb.length)];
+    const alpha = 0.55 + random() * 0.45;
+    blendRect(cData, w, h, x * sx + ox, z * sy + oy, rw, rh, rgb, alpha);
     if (size > px * 1.8) {
-      s.fillStyle = `rgb(${150 + Math.floor(random() * 70)}, ${200 + Math.floor(random() * 40)}, 0)`;
-      s.fillRect(x, z, size, size);
+      writeRect(sData, w, h, x * sx + ox, z * sy + oy, rw, size * sy, 150 + Math.floor(random() * 70), 200 + Math.floor(random() * 40));
     }
   }
-  c.globalAlpha = 1;
   // Drifts of black picón, where the wind has left it.
   for (let d = 0; d < 14; d += 1) {
     const cx = APRON.x0 + random() * (APRON.x1 - APRON.x0);
@@ -192,31 +286,50 @@ export function paintApron(low: boolean): { color: HTMLCanvasElement; surface: H
       // Thinning out from the middle: no edge to the drift.
       const a = random() * Math.PI * 2;
       const q = random() * random() * r * 1.6 * (0.75 + 0.25 * Math.sin(a * 3 + d));
-      c.fillStyle = random() < 0.7 ? "#231d24" : "#3a2a2a";
-      c.globalAlpha = 0.5 + random() * 0.5;
+      const rgb = random() < 0.7 ? piconA : piconB;
+      const alpha = 0.5 + random() * 0.5;
       const size = px * (1 + random() * 2.2);
-      c.fillRect(cx + Math.cos(a) * q, cz + Math.sin(a) * q * 0.6, size, size);
+      blendRect(
+        cData,
+        w,
+        h,
+        (cx + Math.cos(a) * q) * sx + ox,
+        (cz + Math.sin(a) * q * 0.6) * sy + oy,
+        size * sx,
+        size * sy,
+        rgb,
+        alpha,
+      );
     }
   }
-  c.globalAlpha = 1;
-  // Pebbles: a lit top and a shadowed foot.
+  c.putImageData(cImg, 0, 0);
+  s.putImageData(sImg, 0, 0);
+
+  // Pebbles: batched by shadow, body tone, highlight, and surface map.
+  const pebbleToneIndices = [0, 1, 3, 4, 5, 6];
+  const shadowPath = new Path2D();
+  const bodyPaths = pebbleToneIndices.map(() => new Path2D());
+  const lightPath = new Path2D();
+  const surfacePath = new Path2D();
   for (let i = 0; i < (low ? 700 : 2000); i += 1) {
     const x = APRON.x0 + random() * (APRON.x1 - APRON.x0);
     const z = APRON.z0 + random() * (APRON.z1 - APRON.z0);
     const r = px * (1.6 + random() * 2.6);
-    c.fillStyle = "rgba(20, 12, 24, 0.45)";
-    ellipse(c, x + r * 0.35, z + r * 0.4, r, r * 0.8, 0);
-    c.fill();
-    c.fillStyle = chipTones[[0, 1, 3, 4, 5, 6][Math.floor(random() * 6)]];
-    ellipse(c, x, z, r, r * 0.8, random() * Math.PI);
-    c.fill();
-    c.fillStyle = "rgba(225, 210, 190, 0.12)";
-    ellipse(c, x - r * 0.3, z - r * 0.3, r * 0.45, r * 0.35, 0);
-    c.fill();
-    s.fillStyle = "rgb(176, 215, 0)";
-    ellipse(s, x, z, r, r * 0.8, 0);
-    s.fill();
+    addEllipse(shadowPath, x + r * 0.35, z + r * 0.4, r, r * 0.8, 0);
+    addEllipse(bodyPaths[Math.floor(random() * pebbleToneIndices.length)], x, z, r, r * 0.8, random() * Math.PI);
+    addEllipse(lightPath, x - r * 0.3, z - r * 0.3, r * 0.45, r * 0.35, 0);
+    addEllipse(surfacePath, x, z, r, r * 0.8, 0);
   }
+  c.fillStyle = "rgba(20, 12, 24, 0.45)";
+  c.fill(shadowPath);
+  for (let t = 0; t < bodyPaths.length; t += 1) {
+    c.fillStyle = chipTones[pebbleToneIndices[t]];
+    c.fill(bodyPaths[t]);
+  }
+  c.fillStyle = "rgba(225, 210, 190, 0.12)";
+  c.fill(lightPath);
+  s.fillStyle = "rgb(176, 215, 0)";
+  s.fill(surfacePath);
 
   // Damp ground, then the puddle: dark, smooth and flat.
   for (const patch of DAMP) {
@@ -293,6 +406,8 @@ export function paintApron(low: boolean): { color: HTMLCanvasElement; surface: H
   APRON_OUTLINE.forEach(([x, z], i) => (i ? k.lineTo(x, z) : k.moveTo(x, z)));
   k.closePath();
   k.fill();
+  const addMask = new Path2D();
+  const cutMask = new Path2D();
   for (let i = 0; i < APRON_OUTLINE.length; i += 1) {
     const a = APRON_OUTLINE[i];
     const b = APRON_OUTLINE[(i + 1) % APRON_OUTLINE.length];
@@ -306,11 +421,13 @@ export function paintApron(low: boolean): { color: HTMLCanvasElement; surface: H
       const z = a[1] + (b[1] - a[1]) * t;
       const d = (random() - 0.62) * 0.7;
       const r = 0.02 + random() * random() * 0.12;
-      k.globalCompositeOperation = d < 0 ? "destination-out" : "source-over";
-      ellipse(k, x + nx * d, z + nz * d, r, r * 0.8, random() * Math.PI);
-      k.fill();
+      addEllipse(d < 0 ? cutMask : addMask, x + nx * d, z + nz * d, r, r * 0.8, random() * Math.PI);
     }
   }
+  k.globalCompositeOperation = "source-over";
+  k.fill(addMask);
+  k.globalCompositeOperation = "destination-out";
+  k.fill(cutMask);
   k.globalCompositeOperation = "source-over";
   for (const ctx of [c, s]) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);

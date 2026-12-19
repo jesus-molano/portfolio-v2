@@ -220,23 +220,29 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
       paintSet(
         [`400 100px ${fonts.condensed()}`],
         index,
-        () => (): Art => {
-          const apron = paintApron(!high);
-          const surface = new CanvasTexture(apron.surface);
-          surface.colorSpace = NoColorSpace;
-          surface.anisotropy = 8;
-          return {
-            apron: toTexture(apron.color, 8),
-            surface,
-            tuft: toTexture(paintTuft()),
-            sign: toTexture(forTier(paintSign(), !high)),
-            boom: toTexture(paintBoom()),
-            alto: toTexture(paintAlto()),
-            panel: toTexture(paintBoothPanel()),
-            window: toTexture(paintBoothWindow()),
-            cabinet: toTexture(paintCabinet()),
-          };
-        },
+        () =>
+          (function* (): Generator<void, Art, unknown> {
+            const apron = paintApron(!high);
+            yield;
+            const surface = new CanvasTexture(apron.surface);
+            surface.colorSpace = NoColorSpace;
+            surface.anisotropy = 8;
+            const tuft = toTexture(paintTuft());
+            const sign = toTexture(forTier(paintSign(), !high));
+            const boom = toTexture(paintBoom());
+            yield;
+            return {
+              apron: toTexture(apron.color, 8),
+              surface,
+              tuft,
+              sign,
+              boom,
+              alto: toTexture(paintAlto()),
+              panel: toTexture(paintBoothPanel()),
+              window: toTexture(paintBoothWindow()),
+              cabinet: toTexture(paintCabinet()),
+            };
+          })(),
         setArt,
         (made) => Object.values(made).forEach((texture) => texture.dispose()),
       ),
@@ -280,6 +286,64 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
     [high],
   );
 
+  const signGround = groundAt(SIGN.at[0], SIGN.at[1]);
+  const cabinetGround = groundAt(CABINET.at[0], CABINET.at[2]);
+  const S = BOOTH.size;
+  const sill = 1.14;
+  const head = 1.92;
+
+  // Consolidates static checkpoint, cabinet, sign, and sentry-box parts into two instanced draws.
+  const staticBoxes = useMemo(() => {
+    const placeLocal = (origin: Vec3, yaw: number, lx: number, ly: number, lz: number, s: Vec3, color: string): BoxItem => {
+      const c = Math.cos(yaw);
+      const sn = Math.sin(yaw);
+      return {
+        p: [origin[0] + lx * c + lz * sn, origin[1] + ly, origin[2] - lx * sn + lz * c],
+        s,
+        r: [0, yaw, 0],
+        color,
+      };
+    };
+    const cab: Vec3 = [CABINET.at[0], cabinetGround, CABINET.at[2]];
+    const sgn: Vec3 = [SIGN.at[0], signGround, SIGN.at[1]];
+    const bth: Vec3 = [BOOTH.at[0], 0, BOOTH.at[1]];
+    const metal: BoxItem[] = [
+      placeLocal(cab, CABINET.yaw, 0, 0.12 + CABINET.size[1] / 2, 0, CABINET.size as unknown as Vec3, "#86858c"),
+      placeLocal(cab, CABINET.yaw, 0, 0.12 + CABINET.size[1] + 0.02, 0.01, [CABINET.size[0] + 0.06, 0.04, CABINET.size[2] + 0.06], "#6f6e76"),
+      placeLocal(sgn, SIGN.yaw, 0, SIGN.post / 2 - 0.2, 0, [0.06, SIGN.post + 0.4, 0.06], "#6d6a72"),
+      placeLocal(sgn, SIGN.yaw, 0, SIGN.bottom + SIGN.plate[1] / 2, 0.042, [SIGN.plate[0], SIGN.plate[1], 0.02], "#9a98a0"),
+      { p: [BOOM.post[0], 0.62, BOOM.post[1]], s: [0.16, 1.24, 0.16], color: "#4c4954" },
+      { p: [BOOM.post[0], 1.26, BOOM.post[1]], s: [0.2, 0.04, 0.2], color: "#3d3a44" },
+      { p: [BOOM.post[0], 0.015, BOOM.post[1]], s: [0.34, 0.03, 0.34], color: "#3d3a44" },
+      { p: [BOOM.rest[0] - 0.068, 1.0, BOOM.rest[1]], s: [0.024, 0.16, 0.05], color: "#3d3a44" },
+      { p: [BOOM.rest[0] + 0.068, 1.0, BOOM.rest[1]], s: [0.024, 0.16, 0.05], color: "#3d3a44" },
+      { p: [BOOM.rest[0], 0.94, BOOM.rest[1]], s: [0.16, 0.02, 0.05], color: "#3d3a44" },
+    ];
+    const matte: BoxItem[] = [
+      placeLocal(cab, CABINET.yaw, 0, 0.06, 0, [0.8, 0.12, 0.46], "#7a7380"),
+      placeLocal(bth, 0, 0, 0.07, 0, [S + 0.16, 0.14, S + 0.16], "#7a7380"),
+      placeLocal(bth, 0, 0.24, 0.14 + 0.92, S / 2 - 0.02, [0.8, 1.84, 0.05], "#555c3c"),
+      ...([-1, 1] as const).flatMap((sx) =>
+        ([-1, 1] as const).map((sz) =>
+          placeLocal(bth, 0, (sx * (S - 0.08)) / 2, sill + (head - sill) / 2, (sz * (S - 0.08)) / 2, [0.08, head - sill, 0.08], "#9a8c66"),
+        ),
+      ),
+      ...([
+        [0, -S / 2, 0],
+        [-S / 2, 0, Math.PI / 2],
+        [S / 2, 0, Math.PI / 2],
+      ] as const).flatMap(([x, z, ry]) => [
+        { p: [bth[0] + x, sill + 0.02, bth[2] + z] as Vec3, s: [S + 0.04, 0.04, 0.12] as Vec3, r: [0, ry, 0] as Vec3, color: "#8e8264" },
+        { p: [bth[0] + x, head + 0.02, bth[2] + z] as Vec3, s: [S, 0.04, 0.08] as Vec3, r: [0, ry, 0] as Vec3, color: "#8e8264" },
+        { p: [bth[0] + x, sill + (head - sill) / 2, bth[2] + z] as Vec3, s: [0.03, head - sill, 0.05] as Vec3, r: [0, ry, 0] as Vec3, color: "#8e8264" },
+      ]),
+      placeLocal(bth, 0, 0, head + (BOOTH.eaves - head) / 2 + 0.02, 0, [S, BOOTH.eaves - head - 0.04, S], "#b4a47c"),
+      placeLocal(bth, 0, 0, BOOTH.eaves + 0.03, 0, [S + 0.34, 0.06, S + 0.34], "#3e4432"),
+      placeLocal(bth, 0, 0, BOOTH.eaves - 0.05, -S / 2 - 0.02, [0.5, 0.06, 0.02], SIGN_RED),
+    ];
+    return { metal, matte };
+  }, [cabinetGround, signGround, S, sill, head]);
+
   const boom = useRef<Group>(null);
   const leave = useMemo(() => ({ from: beatP(timeline, "army.leave"), to: beatP(timeline, "army.leave", 1) }), [timeline]);
   useFrame(() => {
@@ -287,11 +351,15 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
     boom.current.rotation.x = boomAngle(night.p, leave);
   });
 
-  const signGround = groundAt(SIGN.at[0], SIGN.at[1]);
-  const cabinetGround = groundAt(CABINET.at[0], CABINET.at[2]);
-  const S = BOOTH.size;
-  const sill = 1.14;
-  const head = 1.92;
+  const boothPanels = useMemo<BoxItem[]>(
+    () => [
+      { p: [BOOTH.at[0], 0.14 + (sill - 0.14) / 2, BOOTH.at[1] - S / 2 + 0.025], s: [S, sill - 0.14, 0.05] },
+      { p: [BOOTH.at[0] - S / 2 + 0.025, 0.14 + (sill - 0.14) / 2, BOOTH.at[1]], s: [S, sill - 0.14, 0.05], r: [0, Math.PI / 2, 0] },
+      { p: [BOOTH.at[0] + S / 2 - 0.025, 0.14 + (sill - 0.14) / 2, BOOTH.at[1]], s: [S, sill - 0.14, 0.05], r: [0, Math.PI / 2, 0] },
+      { p: [BOOTH.at[0] - S / 2 + 0.24, 0.14 + (BOOTH.eaves - 0.14) / 2, BOOTH.at[1] + S / 2 - 0.025], s: [0.48, BOOTH.eaves - 0.14, 0.05] },
+    ],
+    [S, sill],
+  );
 
   return (
     <group>
@@ -333,26 +401,20 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
       <Boxes items={items.junctions}>
         <meshStandardMaterial color="#7d7b84" roughness={0.6} metalness={0.3} />
       </Boxes>
-      <group position={[CABINET.at[0], cabinetGround, CABINET.at[2]]} rotation-y={CABINET.yaw}>
-        <mesh position={[0, 0.06, 0]}>
-          <boxGeometry args={[0.8, 0.12, 0.46]} />
-          <meshStandardMaterial color="#7a7380" roughness={0.95} />
-        </mesh>
-        <mesh position={[0, 0.12 + CABINET.size[1] / 2, 0]}>
-          <boxGeometry args={CABINET.size as unknown as [number, number, number]} />
-          <meshStandardMaterial color="#86858c" roughness={0.55} metalness={0.35} />
-        </mesh>
-        <mesh position={[0, 0.12 + CABINET.size[1] + 0.02, 0.01]}>
-          <boxGeometry args={[CABINET.size[0] + 0.06, 0.04, CABINET.size[2] + 0.06]} />
-          <meshStandardMaterial color="#6f6e76" roughness={0.5} metalness={0.4} />
-        </mesh>
-        {art ? (
+      <Boxes items={staticBoxes.metal}>
+        <meshStandardMaterial roughness={0.5} metalness={0.5} />
+      </Boxes>
+      <Boxes items={staticBoxes.matte}>
+        <meshStandardMaterial roughness={0.7} />
+      </Boxes>
+      {art ? (
+        <group position={[CABINET.at[0], cabinetGround, CABINET.at[2]]} rotation-y={CABINET.yaw}>
           <mesh position={[0, 0.12 + CABINET.size[1] / 2, CABINET.size[2] / 2 + 0.003]}>
             <planeGeometry args={[CABINET.size[0] - 0.04, CABINET.size[1] - 0.04]} />
             <meshStandardMaterial map={art.cabinet} roughness={0.55} metalness={0.3} />
           </mesh>
-        ) : null}
-      </group>
+        </group>
+      ) : null}
 
       {/* The perimeter: pickets and wire behind the board, hedgehogs far left, the warning sign by the road. */}
       <Boxes items={items.pickets}>
@@ -366,52 +428,22 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
       <Boxes items={items.hedgehogs}>
         <meshStandardMaterial roughness={0.65} metalness={0.45} />
       </Boxes>
-      <group position={[SIGN.at[0], signGround, SIGN.at[1]]} rotation-y={SIGN.yaw}>
-        <mesh position={[0, SIGN.post / 2 - 0.2, 0]}>
-          <boxGeometry args={[0.06, SIGN.post + 0.4, 0.06]} />
-          <meshStandardMaterial color="#6d6a72" roughness={0.5} metalness={0.5} />
-        </mesh>
-        <mesh position={[0, SIGN.bottom + SIGN.plate[1] / 2, 0.042]}>
-          <boxGeometry args={[SIGN.plate[0], SIGN.plate[1], 0.02]} />
-          <meshStandardMaterial color="#9a98a0" roughness={0.45} metalness={0.5} />
-        </mesh>
-        {art ? (
+      {art ? (
+        <group position={[SIGN.at[0], signGround, SIGN.at[1]]} rotation-y={SIGN.yaw}>
           <mesh position={[0, SIGN.bottom + SIGN.plate[1] / 2, 0.0535]}>
             <planeGeometry args={[SIGN.plate[0] - 0.004, SIGN.plate[1] - 0.004]} />
             <meshStandardMaterial map={art.sign} roughness={0.5} />
           </mesh>
-        ) : null}
-      </group>
+        </group>
+      ) : null}
 
       {/* The checkpoint: the boom on its post with its counterweight, its rest fork, the sentry box. */}
-      <mesh position={[BOOM.post[0], 0.62, BOOM.post[1]]}>
-        <boxGeometry args={[0.16, 1.24, 0.16]} />
-        <meshStandardMaterial color="#4c4954" roughness={0.5} metalness={0.5} />
-      </mesh>
-      <mesh position={[BOOM.post[0], 1.26, BOOM.post[1]]}>
-        <boxGeometry args={[0.2, 0.04, 0.2]} />
-        <meshStandardMaterial color="#3d3a44" roughness={0.5} metalness={0.5} />
-      </mesh>
-      <mesh position={[BOOM.post[0], 0.015, BOOM.post[1]]}>
-        <boxGeometry args={[0.34, 0.03, 0.34]} />
-        <meshStandardMaterial color="#3d3a44" roughness={0.6} metalness={0.4} />
-      </mesh>
       {art ? (
         <mesh position={[BOOM.rest[0], 0.47, BOOM.rest[1]]}>
           <cylinderGeometry args={[0.04, 0.045, 0.94, 10]} />
           <meshStandardMaterial map={art.boom} roughness={0.45} />
         </mesh>
       ) : null}
-      {[-0.068, 0.068].map((dx) => (
-        <mesh key={dx} position={[BOOM.rest[0] + dx, 1.0, BOOM.rest[1]]}>
-          <boxGeometry args={[0.024, 0.16, 0.05]} />
-          <meshStandardMaterial color="#3d3a44" roughness={0.5} metalness={0.5} />
-        </mesh>
-      ))}
-      <mesh position={[BOOM.rest[0], 0.94, BOOM.rest[1]]}>
-        <boxGeometry args={[0.16, 0.02, 0.05]} />
-        <meshStandardMaterial color="#3d3a44" roughness={0.5} metalness={0.5} />
-      </mesh>
       <group ref={boom} position={BOOM.pivot}>
         {art ? (
           <mesh position={[0, 0, -BOOM.reach / 2]} rotation-x={-Math.PI / 2}>
@@ -452,36 +484,12 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
           : null}
       </group>
 
+      {art ? (
+        <Boxes items={boothPanels}>
+          <meshStandardMaterial map={art.panel} roughness={0.7} />
+        </Boxes>
+      ) : null}
       <group position={[BOOTH.at[0], 0, BOOTH.at[1]]}>
-        <mesh position={[0, 0.07, 0]}>
-          <boxGeometry args={[S + 0.16, 0.14, S + 0.16]} />
-          <meshStandardMaterial color="#7a7380" roughness={0.95} />
-        </mesh>
-        {/* Lower panels on the three windowed sides; the door side is panel and door to the eaves. */}
-        {art
-          ? (
-              [
-                [0, -S / 2 + 0.025, 0],
-                [-S / 2 + 0.025, 0, Math.PI / 2],
-                [S / 2 - 0.025, 0, Math.PI / 2],
-              ] as const
-            ).map(([x, z, ry], i) => (
-              <mesh key={i} position={[x, 0.14 + (sill - 0.14) / 2, z]} rotation-y={ry}>
-                <boxGeometry args={[S, sill - 0.14, 0.05]} />
-                <meshStandardMaterial map={art.panel} roughness={0.7} />
-              </mesh>
-            ))
-          : null}
-        {art ? (
-          <mesh position={[-S / 2 + 0.24, 0.14 + (BOOTH.eaves - 0.14) / 2, S / 2 - 0.025]}>
-            <boxGeometry args={[0.48, BOOTH.eaves - 0.14, 0.05]} />
-            <meshStandardMaterial map={art.panel} roughness={0.7} />
-          </mesh>
-        ) : null}
-        <mesh position={[0.24, 0.14 + 0.92, S / 2 - 0.02]}>
-          <boxGeometry args={[0.8, 1.84, 0.05]} />
-          <meshStandardMaterial color="#555c3c" roughness={0.6} />
-        </mesh>
         <mesh position={[0.5, 1.02, S / 2 + 0.02]}>
           <boxGeometry args={[0.04, 0.12, 0.04]} />
           <meshStandardMaterial color="#c8c2b4" roughness={0.3} metalness={0.8} />
@@ -492,18 +500,6 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
             <meshBasicMaterial map={art.window} color="#a89a88" toneMapped />
           </mesh>
         ) : null}
-        {/* The window band: corner posts, the lit panes a little in, sill and head. */}
-        {[
-          [-1, -1],
-          [1, -1],
-          [-1, 1],
-          [1, 1],
-        ].map(([sx, sz]) => (
-          <mesh key={`${sx}${sz}`} position={[(sx * (S - 0.08)) / 2, sill + (head - sill) / 2, (sz * (S - 0.08)) / 2]}>
-            <boxGeometry args={[0.08, head - sill, 0.08]} />
-            <meshStandardMaterial color="#9a8c66" roughness={0.6} />
-          </mesh>
-        ))}
         {art
           ? (
               [
@@ -518,36 +514,6 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
               </mesh>
             ))
           : null}
-        {(
-          [
-            [0, -S / 2, 0],
-            [-S / 2, 0, Math.PI / 2],
-            [S / 2, 0, Math.PI / 2],
-          ] as const
-        ).map(([x, z, ry], i) => (
-          <group key={i} position={[x, 0, z]} rotation-y={ry}>
-            <mesh position={[0, sill + 0.02, 0]}>
-              <boxGeometry args={[S + 0.04, 0.04, 0.12]} />
-              <meshStandardMaterial color="#8e8264" roughness={0.6} />
-            </mesh>
-            <mesh position={[0, head + 0.02, 0]}>
-              <boxGeometry args={[S, 0.04, 0.08]} />
-              <meshStandardMaterial color="#8e8264" roughness={0.6} />
-            </mesh>
-            <mesh position={[0, sill + (head - sill) / 2, 0]}>
-              <boxGeometry args={[0.03, head - sill, 0.05]} />
-              <meshStandardMaterial color="#8e8264" roughness={0.6} />
-            </mesh>
-          </group>
-        ))}
-        <mesh position={[0, head + (BOOTH.eaves - head) / 2 + 0.02, 0]}>
-          <boxGeometry args={[S, BOOTH.eaves - head - 0.04, S]} />
-          <meshStandardMaterial color="#b4a47c" roughness={0.7} />
-        </mesh>
-        <mesh position={[0, BOOTH.eaves + 0.03, 0]}>
-          <boxGeometry args={[S + 0.34, 0.06, S + 0.34]} />
-          <meshStandardMaterial color="#3e4432" roughness={0.7} />
-        </mesh>
         <mesh position={[0, BOOTH.eaves + 0.06 + BOOTH.roof / 2, 0]} rotation-y={Math.PI / 4}>
           <coneGeometry args={[((S + 0.34) / 2) * Math.SQRT2, BOOTH.roof, 4, 1]} />
           <meshStandardMaterial color="#454d36" roughness={0.65} flatShading />
@@ -555,10 +521,6 @@ export function ArmySite({ tier, timeline, index }: { tier: QualityTier; timelin
         <mesh position={[0, BOOTH.eaves + 0.06 + BOOTH.roof + 0.06, 0]}>
           <cylinderGeometry args={[0.04, 0.05, 0.14, 8]} />
           <meshStandardMaterial color="#3a3a36" roughness={0.6} metalness={0.4} />
-        </mesh>
-        <mesh position={[0, BOOTH.eaves - 0.05, -S / 2 - 0.02]}>
-          <boxGeometry args={[0.5, 0.06, 0.02]} />
-          <meshStandardMaterial color={SIGN_RED} roughness={0.5} />
         </mesh>
       </group>
     </group>

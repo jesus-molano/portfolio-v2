@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, Color, type ShaderMaterial } from "three";
 import { palette } from "@/design/tokens";
 import {
@@ -11,6 +11,7 @@ import {
   sunVertexShader,
 } from "../shaders/sun";
 import type { QualityTier } from "../useQualityTier";
+import { createNoiseTexture } from "./noiseTexture";
 import { cloudDefines, createSkyUniforms, writeCloudDetail } from "./skyUniforms";
 import { world } from "./world";
 
@@ -45,8 +46,10 @@ export function Sun({ tier, animate }: Props) {
       uCloudTime: sky.uCloudTime,
       uCloudOctaves: sky.uCloudOctaves,
       uCloudShadow: sky.uCloudShadow,
+      uCloudNoise: { value: createNoiseTexture() },
     };
   }, []);
+  useEffect(() => () => uniforms.uCloudNoise.value.dispose(), [uniforms]);
   const defines = useMemo(() => cloudDefines(tier), [tier]);
 
   const flareUniforms = useMemo(

@@ -1,10 +1,11 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { BackSide, type Mesh, type ShaderMaterial } from "three";
 import { skyFragmentShader, skyVertexShader } from "../shaders/sky";
 import type { QualityTier } from "../useQualityTier";
+import { createNoiseTexture } from "./noiseTexture";
 import { cloudDefines, createSkyUniforms, writeCloudDetail } from "./skyUniforms";
 import { world } from "./world";
 
@@ -24,7 +25,11 @@ export function Sky({ tier, animate }: Props) {
   const material = useRef<ShaderMaterial>(null);
 
   // Shared with the environment map (SkyEnvironment), so reflections match.
-  const uniforms = useMemo(() => createSkyUniforms(), []);
+  const uniforms = useMemo(
+    () => ({ ...createSkyUniforms(), uCloudNoise: { value: createNoiseTexture() } }),
+    [],
+  );
+  useEffect(() => () => uniforms.uCloudNoise.value.dispose(), [uniforms]);
   const defines = useMemo(() => cloudDefines(tier), [tier]);
 
   // CameraRig is mounted first, so the camera already holds this frame's pose.

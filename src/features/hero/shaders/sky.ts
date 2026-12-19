@@ -97,8 +97,10 @@ export const skyCloudsChunk = /* glsl */ `
   uniform vec3 uCloudLit;
   uniform vec3 uCloudShade;
   uniform vec3 uCloudShadeWarm;
+  uniform sampler2D uCloudNoise;
 
   const float CLOUD_TAU = 6.2831853;
+  const float CLOUD_NOISE_INV = 1.0 / 256.0;
   // Lattice cells once around the horizon for the cumulus bank (one cell is
   // about 11 degrees of azimuth). An integer, so the lattice wraps.
   const float BANK_CELLS = 32.0;
@@ -108,30 +110,35 @@ export const skyCloudsChunk = /* glsl */ `
   // Highest heap top, as dir.y (about 20 degrees).
   const float BANK_MAX_TOP = 0.34;
 
-  // Gradient at a lattice corner; sinless hash, so every GPU draws the same
-  // clouds.
-  vec2 cloudHash(vec2 i) {
-    vec3 p = fract(i.xyx * vec3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yzx + 33.33);
-    return fract((p.xx + p.yz) * p.zy) * 2.0 - 1.0;
+  // 1-tap cubic-smooth noise from the shared 256×256 RGBA texture.
+  // G/B/A wrap on X every 32/64/128 texels so the cumulus cylinder has no seam.
+  float cloudNoise(vec2 p, float period) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 uv = (i + f + 0.5) * CLOUD_NOISE_INV;
+    vec4 s = texture2D(uCloudNoise, uv);
+    float v = s.r;
+    if (period > 0.0 && period < 200.0) {
+      if (period < 48.0) v = s.g;
+      else if (period < 96.0) v = s.b;
+      else v = s.a;
+    }
+    return (v * 2.0 - 1.0) * 1.1;
   }
 
-  // 2D gradient noise, about [-1, 1]. With period > 0 the lattice wraps on
-  // x every period cells.
-  float cloudNoise(vec2 p, float period) {
-    vec2 i0 = floor(p);
-    vec2 f = fract(p);
-    vec2 i1 = i0 + 1.0;
-    if (period > 0.0) {
-      i0.x = mod(i0.x, period);
-      i1.x = mod(i1.x, period);
-    }
-    vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    float a = dot(cloudHash(i0), f);
-    float b = dot(cloudHash(vec2(i1.x, i0.y)), f - vec2(1.0, 0.0));
-    float c = dot(cloudHash(vec2(i0.x, i1.y)), f - vec2(0.0, 1.0));
-    float d = dot(cloudHash(i1), f - vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 1.6;
+  // 2-tap periodic lookup on X for coarse region masks (period < 32).
+  float cloudRegionNoise(float x, float y, float period) {
+    float i0 = mod(floor(x), period);
+    float i1 = mod(i0 + 1.0, period);
+    float fx = fract(x);
+    fx = fx * fx * (3.0 - 2.0 * fx);
+    float fy = fract(y);
+    fy = fy * fy * (3.0 - 2.0 * fy);
+    float vCoord = (floor(y) + fy + 0.5) * CLOUD_NOISE_INV;
+    float a = texture2D(uCloudNoise, vec2((i0 + 0.5) * CLOUD_NOISE_INV, vCoord)).r;
+    float b = texture2D(uCloudNoise, vec2((i1 + 0.5) * CLOUD_NOISE_INV, vCoord)).r;
+    return (mix(a, b, fx) * 2.0 - 1.0) * 1.1;
   }
 
   // fbm with a per-octave drift: the octaves slide against each other, so
@@ -178,7 +185,7 @@ export const skyCloudsChunk = /* glsl */ `
   vec2 bankField(vec2 p, float clearing, int octaves) {
     float t = uCloudTime;
     float elevation = p.y / BANK_V;
-    float region = cloudNoise(vec2(p.x * 0.25 + t * 0.002, 3.7), BANK_CELLS * 0.25) * 0.5 + 0.5;
+    float region = cloudRegionNoise(p.x * 0.25 + t * 0.002, 3.7, BANK_CELLS * 0.25) * 0.5 + 0.5;
     float top = mix(0.05, BANK_MAX_TOP, smoothstep(0.15, 0.8, region)) * (1.0 - clearing);
     // A small lift so the base sits in the horizon haze, not under it.
     float h = clamp((elevation + 0.01) / (top + 0.01), 0.0, 1.5);

@@ -2,11 +2,11 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AdditiveBlending, type CanvasTexture, Color, type Mesh, UniformsLib, UniformsUtils } from "three";
+import { AdditiveBlending, type CanvasTexture, Color, type Mesh, type ShaderMaterial, UniformsLib, UniformsUtils } from "three";
 import { palette } from "@/design/tokens";
 import { createRandom } from "@/features/hero/scene/world";
 import { glowFragmentShader, glowVertexShader } from "@/features/hero/shaders/neon";
-import { fonts, toTexture } from "../artCanvas";
+import { fonts, forTier, toTexture } from "../artCanvas";
 import { paintSet } from "../paintSet";
 import { createFloods } from "../floods";
 import type { Vec3 } from "../frame";
@@ -19,7 +19,7 @@ import { structureFragmentShader } from "../shaders/board";
 import { signFragmentShader, signVertexShader } from "../shaders/sign";
 import { beatP } from "../timelineKeys";
 import { LOBBY, PANE, pickPane } from "./art/windows";
-import { BLADE, MARQUEE, MARQUEE_ROWS, paintBlade, paintDyingRay, paintMarquee } from "./art/pwc";
+import { BLADE, dyingRayPlane, MARQUEE, MARQUEE_ROWS, paintBlade, paintDyingRay, paintMarquee } from "./art/pwc";
 import { instancedBoardVertexShader } from "./instanced";
 import type { NightSet, SetProps } from "./types";
 
@@ -208,14 +208,14 @@ function PwcSet({ work, tier, index, timeline }: SetProps) {
         index,
         () =>
           (function* () {
-            const blade = toTexture(paintBlade(board.blade), 8);
+            const blade = toTexture(forTier(paintBlade(board.blade), !high), 8);
             yield;
-            return { blade, ray: toTexture(paintDyingRay(), 4), glass: toTexture(paintMarquee(board), 8) };
+            return { blade, ray: toTexture(paintDyingRay(), 4), glass: toTexture(forTier(paintMarquee(board), !high), 8) };
           })(),
         setArt,
         (made) => Object.values(made).forEach((texture) => texture.dispose()),
       ),
-    [board, index],
+    [board, high, index],
   );
 
   // Peach uplights wash the wall from the pavement; the blade throws a pink aura.
@@ -241,6 +241,17 @@ function PwcSet({ work, tier, index, timeline }: SetProps) {
   );
   const uniforms = useMemo(() => {
     const fog = () => UniformsUtils.clone(UniformsLib.fog);
+    return {
+      hotel: { ...fog(), ...floods, uColor: { value: new Color("#efb9c8") }, uAmbient: { value: new Color("#33264f") }, uRim: { value: new Color("#7a4a8a") }, uLift: { value: 0.7 } },
+      enamel: { ...fog(), ...floods, uColor: { value: new Color("#2a1745") }, uAmbient: { value: new Color("#40305f") }, uRim: { value: new Color("#5a2a6a") }, uLift: { value: 0.6 } },
+      trim: { ...fog(), ...floods, uColor: { value: new Color("#b67a98") }, uAmbient: { value: new Color("#33264f") }, uRim: { value: new Color("#7a4a8a") }, uLift: { value: 0.6 } },
+      planting: { ...fog(), ...floods, uColor: { value: new Color("#5e8270") }, uAmbient: { value: new Color("#3a3458") }, uRim: { value: new Color("#8a7ab0") }, uLift: { value: 1.3 } },
+      stripes: { ...fog(), uIntensity: { value: 1 }, uFogAmount: { value: 0.3 } },
+    };
+  }, [floods]);
+  // Split from static uniforms so R3F clones the real CanvasTextures on mount instead of null.
+  const artUniforms = useMemo(() => {
+    const fog = () => UniformsUtils.clone(UniformsLib.fog);
     const sign = (map: CanvasTexture | null, intensity: number, fogAmount: number) => ({
       ...fog(),
       uMap: { value: map },
@@ -249,19 +260,15 @@ function PwcSet({ work, tier, index, timeline }: SetProps) {
       uFogAmount: { value: fogAmount },
     });
     return {
-      hotel: { ...fog(), ...floods, uColor: { value: new Color("#efb9c8") }, uAmbient: { value: new Color("#33264f") }, uRim: { value: new Color("#7a4a8a") }, uLift: { value: 0.7 } },
-      enamel: { ...fog(), ...floods, uColor: { value: new Color("#2a1745") }, uAmbient: { value: new Color("#40305f") }, uRim: { value: new Color("#5a2a6a") }, uLift: { value: 0.6 } },
       blade: sign(art?.blade ?? null, 2.6, 0.35),
       ray: sign(art?.ray ?? null, 2.6, 0.35),
       glass: sign(art?.glass ?? null, 1.6, 0.4),
       checkIn: sign(art?.glass ?? null, 1.3, 0.4),
       // The readerboard's milk glass glows, but not so hot that the bloom eats its letters.
       reader: sign(art?.glass ?? null, 1.08, 0.4),
-      trim: { ...fog(), ...floods, uColor: { value: new Color("#b67a98") }, uAmbient: { value: new Color("#33264f") }, uRim: { value: new Color("#7a4a8a") }, uLift: { value: 0.6 } },
-      planting: { ...fog(), ...floods, uColor: { value: new Color("#5e8270") }, uAmbient: { value: new Color("#3a3458") }, uRim: { value: new Color("#8a7ab0") }, uLift: { value: 1.3 } },
-      stripes: { ...fog(), uIntensity: { value: 1 }, uFogAmount: { value: 0.3 } },
     };
-  }, [floods, art]);
+  }, [art]);
+  const rayRect = useMemo(() => dyingRayPlane(PLANE), []);
 
   const hotel = useMemo(() => hotelItems(), []);
   const trim = useMemo(() => trimItems(), []);
@@ -272,6 +279,8 @@ function PwcSet({ work, tier, index, timeline }: SetProps) {
   const bulbHandle = useRef<GlowHandle | null>(null);
   const crossing = useRef<GlowHandle | null>(null);
   const pulse = useRef<Mesh>(null);
+  const bladeMats = useRef<(ShaderMaterial | null)[]>([]);
+  const rayMats = useRef<(ShaderMaterial | null)[]>([]);
   const armedAt = useRef(-1);
   const leave = useMemo(() => beatP(timeline, "pwc.leave"), [timeline]);
 
@@ -307,9 +316,16 @@ function PwcSet({ work, tier, index, timeline }: SetProps) {
     const flicker = Math.sin(slot * 12.9898) * 43758.5453;
     const idle = 0.4 + 0.45 * (flicker - Math.floor(flicker));
     const strike = since < 0 ? 0 : since < 1.2 ? (Math.floor(since / 0.4) % 2 === 0 ? 1 : 0.4) : 1;
+    const rayLevel = since >= 0 ? strike : idle * 0.6;
+    const bladeLevel = 1 + 0.35 * armed;
+    // Write directly to R3F's cloned material.uniforms so scalar updates reach the GPU.
+    for (const mat of rayMats.current) {
+      if (mat) mat.uniforms.uLevel.value = rayLevel;
+    }
+    for (const mat of bladeMats.current) {
+      if (mat) mat.uniforms.uLevel.value = bladeLevel;
+    }
     // eslint-disable-next-line react-hooks/immutability -- per-frame scene state, the R3F pattern
-    uniforms.ray.uLevel.value = since >= 0 ? strike : idle * 0.6;
-    uniforms.blade.uLevel.value = 1 + 0.35 * armed;
     uniforms.hotel.uFloodLevel.value[3] = 0.55 + 0.45 * armed;
     // Chaser bulbs: three phases, twice as fast when armed.
     const phase = Math.floor(t * (4 + 4 * armed)) % 3;
@@ -363,16 +379,27 @@ function PwcSet({ work, tier, index, timeline }: SetProps) {
         <meshStandardMaterial color="#1d0f35" roughness={0.3} metalness={0.1} />
       </mesh>
       {art
-        ? [-1, 1].map((side) => (
+        ? [-1, 1].map((side, i) => (
             <group key={side} position={[side * (BLADE_BOX.t / 2 + 0.04), PLANE.y, PLANE.z]} rotation-y={side * (Math.PI / 2)}>
               <mesh>
                 <planeGeometry args={[PLANE.w, PLANE.h]} />
-                <shaderMaterial uniforms={uniforms.blade} vertexShader={signVertexShader} fragmentShader={signFragmentShader} fog />
-              </mesh>
-              <mesh position={[0, 0, 0.01]}>
-                <planeGeometry args={[PLANE.w, PLANE.h]} />
                 <shaderMaterial
-                  uniforms={uniforms.ray}
+                  ref={(mat) => {
+                    bladeMats.current[i] = mat;
+                  }}
+                  uniforms={artUniforms.blade}
+                  vertexShader={signVertexShader}
+                  fragmentShader={signFragmentShader}
+                  fog
+                />
+              </mesh>
+              <mesh position={[rayRect.x, rayRect.y, 0.01]}>
+                <planeGeometry args={[rayRect.w, rayRect.h]} />
+                <shaderMaterial
+                  ref={(mat) => {
+                    rayMats.current[i] = mat;
+                  }}
+                  uniforms={artUniforms.ray}
                   vertexShader={signVertexShader}
                   fragmentShader={signFragmentShader}
                   transparent
@@ -388,7 +415,7 @@ function PwcSet({ work, tier, index, timeline }: SetProps) {
         <boxGeometry args={[MARQUEE_BOX.t, MARQUEE_BOX.y1 - MARQUEE_BOX.y0, MARQUEE_BOX.z1 - MARQUEE_BOX.z0]} />
         <meshStandardMaterial color="#1d0f35" roughness={0.3} metalness={0.1} />
       </mesh>
-      {art ? <MarqueePanels fascia={uniforms.glass} reader={uniforms.reader} checkIn={uniforms.checkIn} /> : null}
+      {art ? <MarqueePanels fascia={artUniforms.glass} reader={artUniforms.reader} checkIn={artUniforms.checkIn} /> : null}
       <Glows glows={bulbs} handle={bulbHandle} />
 
       {/* The promenade: deco lamp globes, palms backlit by the neon. */}

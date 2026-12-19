@@ -34,50 +34,168 @@ function tube(ctx: CanvasRenderingContext2D, color: string, width: number, path:
   ctx.restore();
 }
 
-/** A band round a mask's edge: dilated by `outer`, less the mask eroded by `inner` (both in px). */
-function band(mask: HTMLCanvasElement, outer: number, inner: number): HTMLCanvasElement {
-  const [out, ctx] = makeCanvas(mask.width, mask.height);
-  const steps = 24;
-  const ring = (r: number, op: GlobalCompositeOperation, target: CanvasRenderingContext2D) => {
-    target.globalCompositeOperation = op;
-    for (let k = 0; k < steps; k += 1) {
-      const a = (k / steps) * Math.PI * 2;
-      target.drawImage(mask, Math.cos(a) * r, Math.sin(a) * r);
+const EDT_INF = 1e12;
+
+/** 1D exact squared Euclidean distance transform (Felzenszwalb-Huttenlocher). */
+function edt1d(f: Float32Array, n: number, v: Int32Array, z: Float32Array, d: Float32Array) {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -EDT_INF;
+  z[1] = EDT_INF;
+  for (let q = 1; q < n; q += 1) {
+    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) {
+      k -= 1;
+      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
     }
-  };
-  ring(outer, "source-over", ctx);
-  ctx.drawImage(mask, 0, 0);
-  const [eroded, e] = makeCanvas(mask.width, mask.height);
-  e.drawImage(mask, 0, 0);
-  ring(inner, "destination-in", e);
-  ctx.globalCompositeOperation = "destination-out";
-  ctx.drawImage(eroded, 0, 0);
-  return out;
+    k += 1;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = EDT_INF;
+  }
+  k = 0;
+  for (let q = 0; q < n; q += 1) {
+    while (z[k + 1] < q) k += 1;
+    const dx = q - v[k];
+    d[q] = dx * dx + f[v[k]];
+  }
 }
 
-/** Tints a mask in place. */
-function tint(mask: HTMLCanvasElement, color: string): HTMLCanvasElement {
-  const ctx = mask.getContext("2d");
-  if (!ctx) return mask;
-  ctx.globalCompositeOperation = "source-in";
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, mask.width, mask.height);
-  return mask;
+/** 2D exact squared Euclidean distance transform over a w×h grid in place. */
+function edt2d(grid: Float32Array, w: number, h: number) {
+  const maxDim = Math.max(w, h);
+  const f = new Float32Array(maxDim);
+  const d = new Float32Array(maxDim);
+  const v = new Int32Array(maxDim);
+  const z = new Float32Array(maxDim + 1);
+  for (let x = 0; x < w; x += 1) {
+    for (let y = 0; y < h; y += 1) f[y] = grid[y * w + x];
+    edt1d(f, h, v, z, d);
+    for (let y = 0; y < h; y += 1) grid[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y += 1) {
+    const row = y * w;
+    for (let x = 0; x < w; x += 1) f[x] = grid[row + x];
+    edt1d(f, w, v, z, d);
+    for (let x = 0; x < w; x += 1) grid[row + x] = d[x];
+  }
 }
 
-/** A glyph in outline neon, from its filled mask: a pink tube with a glow and a white-hot core. */
+/**
+ * Exact 2D squared Euclidean distances to the nearest opaque (`outer`) and
+ * transparent (`inner`) pixels of an alpha mask (0..255). Callers compute
+ * multiple band radii from one EDT pass so overlapping strokes yield one
+ * clean outer tube with no inner seams. Pure, tested in pwc.test.ts.
+ */
+export function silhouetteBandAlpha(
+  alpha: Uint8Array | Uint8ClampedArray,
+  w: number,
+  h: number,
+): { outer: Float32Array; inner: Float32Array } {
+  const n = w * h;
+  const distToInside = new Float32Array(n);
+  const distToOutside = new Float32Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const inside = alpha[i] >= 128;
+    distToInside[i] = inside ? 0 : EDT_INF;
+    distToOutside[i] = inside ? EDT_INF : 0;
+  }
+  edt2d(distToInside, w, h);
+  edt2d(distToOutside, w, h);
+  return { outer: distToInside, inner: distToOutside };
+}
+
+/** Writes a tinted silhouette band from precomputed squared distances (1 px smooth edge). */
+function paintBand(
+  out: Uint8ClampedArray,
+  distToInside: Float32Array,
+  distToOutside: Float32Array,
+  radius: number,
+  rgb: readonly [number, number, number],
+  maxAlpha: number,
+) {
+  const rOutMax = radius + 0.5;
+  const rInMin = Math.max(0, radius - 0.5);
+  const rOutMaxSq = rOutMax * rOutMax;
+  for (let i = 0; i < distToInside.length; i += 1) {
+    const dOutSq = distToInside[i];
+    const dInSq = distToOutside[i];
+    let coverage = 0;
+    if (dOutSq === 0) {
+      // Inside pixel: keep pixels within `radius` of the nearest outside pixel.
+      const d = Math.sqrt(dInSq);
+      coverage = d <= rInMin ? 1 : d >= rOutMax ? 0 : rOutMax - d;
+    } else if (dOutSq <= rOutMaxSq) {
+      // Outside pixel: keep pixels within `radius` of the nearest inside pixel.
+      const d = Math.sqrt(dOutSq);
+      coverage = d <= rInMin ? 1 : rOutMax - d;
+    }
+    if (coverage <= 0) continue;
+    const idx = i * 4;
+    out[idx] = rgb[0];
+    out[idx + 1] = rgb[1];
+    out[idx + 2] = rgb[2];
+    out[idx + 3] = Math.round(coverage * maxAlpha * 255);
+  }
+}
+
+/** A glyph in outline neon, from its filled mask via one exact EDT pass (no 48x drawImage blits). */
 function neonOutline(ctx: CanvasRenderingContext2D, w: number, h: number, y: number, draw: (mask: CanvasRenderingContext2D) => void) {
-  const [mask, m] = makeCanvas(w, Math.ceil(h));
+  const ch = Math.ceil(h);
+  const [, m] = makeCanvas(w, ch);
   m.fillStyle = "#fff";
   draw(m);
-  const tube = tint(band(mask, 8, 8), PINK);
-  const core = tint(band(mask, 2.5, 2.5), "rgba(255, 240, 248, 0.95)");
+  const full = m.getImageData(0, 0, w, ch);
+  const fullData = full.data;
+  // Restrict EDT to the tight non-zero alpha bounding box padded for the 8 px tube.
+  const pad = 12;
+  let x0 = w;
+  let y0 = ch;
+  let x1 = -1;
+  let y1 = -1;
+  for (let py = 0; py < ch; py += 1) {
+    const row = py * w * 4;
+    for (let px = 0; px < w; px += 1) {
+      if (fullData[row + px * 4 + 3] > 0) {
+        if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+      }
+    }
+  }
+  if (x1 < x0) return;
+  x0 = Math.max(0, x0 - pad);
+  y0 = Math.max(0, y0 - pad);
+  x1 = Math.min(w - 1, x1 + pad);
+  y1 = Math.min(ch - 1, y1 + pad);
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const alpha = new Uint8Array(bw * bh);
+  for (let py = 0; py < bh; py += 1) {
+    const srcRow = (y0 + py) * w * 4 + x0 * 4;
+    const dstRow = py * bw;
+    for (let px = 0; px < bw; px += 1) {
+      alpha[dstRow + px] = fullData[srcRow + px * 4 + 3];
+    }
+  }
+  const { outer, inner } = silhouetteBandAlpha(alpha, bw, bh);
+  const [tubeCanvas, tc] = makeCanvas(bw, bh);
+  const tubeImg = tc.createImageData(bw, bh);
+  paintBand(tubeImg.data, outer, inner, 8, [255, 95, 180], 1);
+  tc.putImageData(tubeImg, 0, 0);
+
+  const coreImg = tc.createImageData(bw, bh);
+  paintBand(coreImg.data, outer, inner, 2.5, [255, 240, 248], 0.95);
+  const [coreCanvas, cc] = makeCanvas(bw, bh);
+  cc.putImageData(coreImg, 0, 0);
+
   ctx.save();
   ctx.shadowColor = PINK;
   ctx.shadowBlur = 34;
-  ctx.drawImage(tube, 0, y);
+  ctx.drawImage(tubeCanvas, x0, y + y0);
   ctx.shadowBlur = 0;
-  ctx.drawImage(core, 0, y);
+  ctx.drawImage(coreCanvas, x0, y + y0);
   ctx.restore();
 }
 
@@ -158,11 +276,37 @@ export function paintBlade(letters: readonly string[]): HTMLCanvasElement {
   return canvas;
 }
 
-/** The dying ray alone, struck at full: an additive overlay over the blade. */
+/** Tight canvas box round the dying ray including its tube glow. */
+export const DYING_RAY_BOX = (() => {
+  const [angle] = RAYS[DYING_RAY];
+  const x0 = HUB.x + Math.sin(angle) * RAY_FROM;
+  const y0 = HUB.y - Math.cos(angle) * RAY_FROM;
+  const x1 = HUB.x + Math.sin(angle) * RAY_TO;
+  const y1 = HUB.y - Math.cos(angle) * RAY_TO;
+  const pad = 64;
+  const minX = Math.max(0, Math.floor(Math.min(x0, x1) - pad));
+  const minY = Math.max(0, Math.floor(Math.min(y0, y1) - pad));
+  const maxX = Math.min(BLADE.w, Math.ceil(Math.max(x0, x1) + pad));
+  const maxY = Math.min(BLADE.h, Math.ceil(Math.max(y0, y1) + pad));
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY } as const;
+})();
+
+/** Local plane rectangle matching DYING_RAY_BOX inside the blade's plane. */
+export function dyingRayPlane(plane: { w: number; h: number }): { x: number; y: number; w: number; h: number } {
+  const { x, y, w, h } = DYING_RAY_BOX;
+  return {
+    x: ((x + w / 2) / BLADE.w - 0.5) * plane.w,
+    y: (0.5 - (y + h / 2) / BLADE.h) * plane.h,
+    w: (w / BLADE.w) * plane.w,
+    h: (h / BLADE.h) * plane.h,
+  };
+}
+
+/** The dying ray alone, cropped to DYING_RAY_BOX: an additive overlay over the blade. */
 export function paintDyingRay(): HTMLCanvasElement {
-  const { w, h } = BLADE;
-  const [canvas, ctx] = makeCanvas(w, h);
-  ctx.clearRect(0, 0, w, h);
+  const [canvas, ctx] = makeCanvas(DYING_RAY_BOX.w, DYING_RAY_BOX.h);
+  ctx.clearRect(0, 0, DYING_RAY_BOX.w, DYING_RAY_BOX.h);
+  ctx.translate(-DYING_RAY_BOX.x, -DYING_RAY_BOX.y);
   const [angle, color] = RAYS[DYING_RAY];
   tube(ctx, color, 14, rayPath(ctx, angle));
   return canvas;

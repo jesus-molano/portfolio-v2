@@ -1312,14 +1312,17 @@ function pass(ctx: CanvasRenderingContext2D, dx: number, dy: number, draw: () =>
   ctx.restore();
 }
 
-export function paintArmyPoster(copy: Copy): HTMLCanvasElement {
+/** Yields between the poster's heavy stages so artQueue keeps frames responsive. */
+export function* paintArmyPosterSteps(copy: Copy): Generator<void, HTMLCanvasElement, unknown> {
   const { w, h } = ARMY_POSTER;
   const [canvas, ctx] = makeCanvas(w, h);
   const random = createRandom(1821);
   stock(ctx, w, h, INK.paper, random);
   pass(ctx, 4, -2, () => sky(ctx, random));
+  yield;
   pass(ctx, -2, 2, () => land(ctx, random));
   column(ctx);
+  yield;
   const { pusher, pointer } = armySappers();
   // The pointer stands behind the girder; his boots are on the lip of the bank.
   castShadow(ctx, pointer);
@@ -1330,6 +1333,7 @@ export function paintArmyPoster(copy: Copy): HTMLCanvasElement {
   castShadow(ctx, pusher);
   dust(ctx, { x: pusher.far.ankle.x - 10, y: pusher.far.ankle.y + 10 }, random);
   paintSapper(ctx, pusher, SAPPER_INKS, sapperPrint(pusher, true));
+  yield;
   emblem(ctx, 122, 128, 100);
   const under = headline(ctx, copy, random, 252, w - 64);
   ribbon(ctx, copy.kicker, random, 330, 1090, under + 20);
@@ -1339,4 +1343,12 @@ export function paintArmyPoster(copy: Copy): HTMLCanvasElement {
   grain(ctx, w, h, random, 20);
   tear(ctx, random);
   return canvas;
+}
+
+export function paintArmyPoster(copy: Copy): HTMLCanvasElement {
+  const steps = paintArmyPosterSteps(copy);
+  while (true) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
 }
