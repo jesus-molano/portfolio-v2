@@ -29,9 +29,17 @@
 }
 
 .sm {
+  position: relative;
   height: var(--va-control-height-sm);
   padding: var(--va-control-padding-sm);
   font-size: var(--va-control-font-sm);
+}
+
+/* Expand pointer hit target vertically to 44 px without changing the compact 2 rem visual pill. */
+.sm::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
 }
 
 .md {
@@ -61,8 +69,8 @@
   border-color: var(--va-color-magenta);
   background: transparent;
   box-shadow:
-    0 0 24px rgba(255, 45, 149, 0.25),
-    inset 0 0 12px rgba(255, 45, 149, 0.15);
+    0 0 24px color-mix(in srgb, var(--va-color-magenta) 25%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--va-color-magenta) 15%, transparent);
 }
 
 /* Solid: the one main action on a screen. Dark text on pink, about 8:1. */
@@ -87,8 +95,8 @@
 .primary:hover {
   color: var(--va-color-text);
   box-shadow:
-    0 0 32px rgba(25, 230, 255, 0.35),
-    inset 0 0 14px rgba(25, 230, 255, 0.2);
+    0 0 32px color-mix(in srgb, var(--va-color-cyan) 35%, transparent),
+    inset 0 0 14px color-mix(in srgb, var(--va-color-cyan) 20%, transparent);
 }
 
 .control:focus-visible,
@@ -123,6 +131,7 @@
 }
 
 .segment {
+  position: relative;
   display: inline-flex;
   align-items: center;
   padding: 0 0.7rem;
@@ -138,6 +147,12 @@
   transition:
     color var(--va-control-transition),
     background-color var(--va-control-transition);
+}
+
+.segment::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
 }
 
 a.segment:hover {

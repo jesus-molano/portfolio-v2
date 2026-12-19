@@ -379,6 +379,11 @@
   color: var(--va-color-night);
 }
 
+.status[data-silent] {
+  border-color: var(--va-color-amber);
+  color: var(--va-color-amber);
+}
+
 /*
  * Every wheel under the full 600 px (phones, upright or on their side, and
  * short or zoomed windows): the track speaks for itself without its label,
@@ -544,5 +549,13 @@
   .rim,
   .overlay[data-open="true"] .rim {
     animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .station[data-selected="true"],
+  .station:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 4px;
   }
 }

@@ -375,11 +375,6 @@ export function fencePickets(): Placed[] {
   return items;
 }
 
-/** The picket tops, for the two straight barbed strands. */
-export function fenceLine(): Vec3[] {
-  return fencePickets().map((item) => item.p);
-}
-
 /**
  * Concertina wire along the fence's foot: a coil of loops, each a little
  * different, as line segments (one draw). Returns pairs of points.

@@ -209,6 +209,7 @@ export function WorkStage({ work, cues, pedal: pedalCopy, osd, locale, children 
   const reducedMotion = usePrefersReducedMotion();
   const lenis = useLenis();
   const readiness = useSyncExternalStore(subscribeNightReadiness, getNightReadiness, () => "waiting" as const);
+  const still = reducedMotion || readiness === "failed";
   const timeline = useMemo(() => workTimeline(work), [work]);
   const walls = useMemo(() => stageWalls(timeline), [timeline]);
   const kept = useRef<{ key: string; story: ReturnType<typeof newStageStory> } | null>(null);
@@ -219,8 +220,10 @@ export function WorkStage({ work, cues, pedal: pedalCopy, osd, locale, children 
       const stage = root.current;
       if (!stage) return;
       const sticky = stage.querySelector<HTMLElement>("[data-sticky]");
-      if (reducedMotion) {
+      if (still) {
         stageGate.maxScroll = Number.POSITIVE_INFINITY;
+        stageGate.pinFrom = Number.POSITIVE_INFINITY;
+        stageGate.pinTo = Number.NEGATIVE_INFINITY;
         return;
       }
 
@@ -1169,6 +1172,10 @@ export function WorkStage({ work, cues, pedal: pedalCopy, osd, locale, children 
         sticky?.removeEventListener("pointerleave", onPointerLeave);
         document.removeEventListener("focusin", onFocusIn);
         document.removeEventListener("focusout", onFocusOut);
+        if (el.title) {
+          el.title.style.opacity = "";
+          el.title.style.transform = "";
+        }
         if (hotspot) hotspot.style.clipPath = "none";
         stageGate.maxScroll = Number.POSITIVE_INFINITY;
         stageGate.pinFrom = Number.POSITIVE_INFINITY;
@@ -1179,7 +1186,7 @@ export function WorkStage({ work, cues, pedal: pedalCopy, osd, locale, children 
         delete (window as DevWindow).__vaStageGate;
       };
     },
-    { scope: root, dependencies: [reducedMotion, timeline, walls, lenis], revertOnUpdate: true },
+    { scope: root, dependencies: [still, timeline, walls, lenis], revertOnUpdate: true },
   );
 
   const onSkip = (event: MouseEvent<HTMLButtonElement>) => {
@@ -1195,10 +1202,10 @@ export function WorkStage({ work, cues, pedal: pedalCopy, osd, locale, children 
         <ChapterCard id="work-title" chapter={work.chapter} lang={locale} />
       </div>
       <p id="work-help" className="sr-only">
-        {reducedMotion ? work.helpStill : work.help}
+        {still ? work.helpStill : work.help}
       </p>
       <div className={styles.sticky} data-sticky data-radio-surface data-work-sticky>
-        {reducedMotion ? null : <NightCanvas timeline={timeline} work={work} locale={locale} />}
+        {still ? null : <NightCanvas timeline={timeline} work={work} locale={locale} />}
         {/* The dip to night between two stops, over the picture and under the chrome. */}
         <div className={styles.dip} data-dip aria-hidden="true" />
         <div className={styles.sceneLabel} role="img" aria-label={work.sceneLabel} />

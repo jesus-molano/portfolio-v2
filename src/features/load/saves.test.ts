@@ -7,6 +7,7 @@ import {
   QUICKEST,
   SAVE_IDS,
   saveHref,
+  saveNeedsHero,
   SAVES,
   slotKey,
   slotMove,
@@ -29,6 +30,10 @@ describe("the save slots", () => {
 
   it("link to their part's anchor", () => {
     expect(SAVES.map(saveHref)).toEqual(["#main", "#suspects", "#work", "#stats", "#projects", "#contact"]);
+  });
+
+  it("only require the hero's 3D scene for the prologue save", () => {
+    expect(SAVES.filter(saveNeedsHero).map((save) => save.id)).toEqual(["hero"]);
   });
 });
 

@@ -160,6 +160,8 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
   let warmed: string | null = null;
   /** Tracks in a row that failed to play on the live station. */
   let failures = 0;
+  /** The live station failed to play (error or blocked) and needs a fresh load on retry. */
+  let errored = false;
   let hidden = false;
   let context: AudioContext | null = null;
   let level = volume;
@@ -237,9 +239,12 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
     queued = null;
   };
 
-  /** Points a deck at a track, `offset` seconds in. */
-  const load = (media: HTMLAudioElement, track: Track, offset: number) => {
-    if (media.getAttribute("src") !== track.url) media.src = track.url;
+  /** Points a deck at a track, `offset` seconds in. Pass `reload` to clear a prior media error on the same URL. */
+  const load = (media: HTMLAudioElement, track: Track, offset: number, reload = false) => {
+    if (reload || media.getAttribute("src") !== track.url) {
+      media.src = track.url;
+      if (reload) media.load();
+    }
     try {
       // Before the file loads, this sets the position playback starts from.
       media.currentTime = offset;
@@ -306,8 +311,12 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
     if (url === live.deck.getAttribute("src")) return;
     if (swapBlocked) {
       // Into the HTTP cache only: the deck on air loads it from there when its turn comes.
-      if (warmed !== url) fetch(url).catch(() => {});
-      warmed = url;
+      if (warmed !== url) {
+        warmed = url;
+        fetch(url).catch(() => {
+          if (warmed === url) warmed = null;
+        });
+      }
       return;
     }
     const next = freeDeck();
@@ -317,7 +326,10 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
   };
 
   const onPlaying = (media: HTMLAudioElement) => {
-    if (media === live?.deck) failures = 0;
+    if (media === live?.deck) {
+      failures = 0;
+      errored = false;
+    }
   };
 
   const onError = (media: HTMLAudioElement) => {
@@ -329,7 +341,10 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
     if (!live || media !== live.deck || !media.getAttribute("src")) return;
     failures++;
     if (failures < live.station.tracks.length) advance();
-    else events.onError?.(live.station.id);
+    else {
+      errored = true;
+      events.onError?.(live.station.id);
+    }
   };
 
   /** A deck that is neither on air, nor queued, nor fading out. */
@@ -490,14 +505,17 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
   return {
     async tune(station, { crackle: withStatic = true, fromTop = false } = {}) {
       // Called in her gesture: the one moment a new AudioContext is sure to run (and a sleeping one wakes).
-      if (station) {
+      const turningOff = !station || station.tracks.length === 0;
+      if (!turningOff) {
         ensureBus();
         wake();
       }
-      if (withStatic) crackle();
+      // Never instantiate an AudioContext just to play static when turning off an already-off radio.
+      if (withStatic && (!turningOff || live !== null || context !== null)) crackle();
       const previous = live?.deck ?? null;
-      if (!station || station.tracks.length === 0) {
+      if (turningOff) {
         live = null;
+        errored = false;
         dropQueue();
         if (previous) release(previous);
         // Once the static and the fade are over, the context sleeps (sleepIfSilent).
@@ -505,9 +523,33 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
         return;
       }
       if (live?.station.id === station.id && !fromTop) {
-        // Already on this station: make sure it plays.
+        // Already on this station: reload from the broadcast clock when retrying after a failure.
         if (hidden) return;
-        await onAir(live.deck, FADE_OUT_MS);
+        const deck = live.deck;
+        if (errored || deck.error) {
+          failures = 0;
+          errored = false;
+          dropQueue();
+          const { index, offset } = livePosition(station.tracks, elapsed(station));
+          live = { station, deck, index };
+          stopFade(deck);
+          deck.volume = 0;
+          load(deck, station.tracks[index], offset, true);
+          events.onTrack?.(station.id, index);
+          try {
+            await onAir(deck, FADE_IN_MS);
+          } catch (error) {
+            if (live?.deck === deck) errored = true;
+            throw error;
+          }
+          return;
+        }
+        try {
+          await onAir(deck, FADE_OUT_MS);
+        } catch (error) {
+          if (live?.deck === deck) errored = true;
+          throw error;
+        }
         return;
       }
       if (fromTop) epochs.set(station.id, Date.now() / 1000);
@@ -518,11 +560,17 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
       media.volume = 0;
       live = { station, deck: media, index };
       failures = 0;
+      errored = false;
       if (previous) release(previous);
       load(media, station.tracks[index], offset);
       events.onTrack?.(station.id, index);
       if (hidden) return;
-      await onAir(media, FADE_IN_MS);
+      try {
+        await onAir(media, FADE_IN_MS);
+      } catch (error) {
+        if (live?.deck === media) errored = true;
+        throw error;
+      }
     },
     setHidden(next) {
       hidden = next;
@@ -532,7 +580,7 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
         if (context?.state === "running") void context.suspend().catch(() => {});
         return;
       }
-      if (!live) return;
+      if (!live || errored) return;
       const media = live.deck;
       // A context the browser stopped while hidden plays again (the bus carries the decks).
       wake();
@@ -548,7 +596,10 @@ export function createPlayer(events: PlayerEvents = {}, { volume = 1 } = {}): Pl
       media.volume = 0;
       load(media, station.tracks[index], offset);
       onAir(media, FADE_IN_MS).catch(() => {
-        // Blocked: the music button still shows the station; the wheel plays it.
+        // Blocked or offline on tab resume: report silent only if this deck is still active.
+        if (live?.deck !== media) return;
+        errored = true;
+        events.onError?.(station.id);
       });
     },
     setVolume(next) {

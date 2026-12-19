@@ -32,6 +32,9 @@
  */
 import type Lenis from "lenis";
 
+/** Set for one navigation when an entered visitor switches language, so the new locale skips the start menu. */
+export const LANG_SWITCH_KEY = "va-lang-switch";
+
 /**
  * What moves the page smoothly: Lenis, registered by SmoothScroll
  * (scroll/SmoothScroll.tsx). `reset` (stop any glide, stand where the

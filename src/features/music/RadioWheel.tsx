@@ -115,12 +115,12 @@ function isLoading(): boolean {
 }
 
 /** What a screen reader hears for an entry; `playing` is the track on air if it is the current station. */
-function stationLabel(entry: WheelEntry, dict: Props["dict"], playing: Credit | null): string {
+function stationLabel(entry: WheelEntry, dict: Props["dict"], playing: Credit | null, silent = false): string {
   if (!isStation(entry)) return dict.off;
   return joinSentences([
     `${entry.name} ${formatFrequency(entry.frequency)}`,
     dict.taglines[entry.id],
-    playing ? `${dict.nowPlaying}: ${playing.title}, ${playing.artist}` : "",
+    playing ? `${dict.nowPlaying}: ${playing.title}, ${playing.artist}` : silent ? dict.noSignal : "",
   ]);
 }
 
@@ -199,10 +199,12 @@ export function RadioWheel({ dict }: Props) {
     scroll.current = 0;
     pointNeedle(sectorCentre(start, COUNT));
     radios.current[start]?.focus({ preventScroll: true });
+    document.documentElement.dataset.radioOpen = "";
     behind.forEach((element) => element?.setAttribute("inert", ""));
     lenis?.stop();
     if (!reducedMotion) timeScale.target = SLOW_MOTION;
     return () => {
+      delete document.documentElement.dataset.radioOpen;
       behind.forEach((element) => element?.removeAttribute("inert"));
       lenis?.start();
       timeScale.target = 1;
@@ -500,10 +502,11 @@ export function RadioWheel({ dict }: Props) {
   const touch = wheel?.via === "touch" || coarse;
   const hint =
     mode === "aim" ? (wheel?.via === "key" ? dict.hintAimKey : dict.hintAim) : touch ? dict.hintTouch : dict.hintBrowse;
-  const live = entry.id === radio.tuned;
-  /** The track on air, shown for the current station. */
+  const live = entry.id === radio.tuned && radio.playing;
+  const silent = isStation(entry) && entry.id === radio.tuned && !radio.playing;
+  /** The track on air, shown for the current station only while it actually plays. */
   const onAir = (station: WheelEntry) =>
-    isStation(station) && station.id === radio.tuned ? (station.tracks[radio.track]?.credit ?? null) : null;
+    isStation(station) && station.id === radio.tuned && radio.playing ? (station.tracks[radio.track]?.credit ?? null) : null;
   const playing = onAir(entry);
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
@@ -677,7 +680,7 @@ export function RadioWheel({ dict }: Props) {
                   type="button"
                   role="radio"
                   aria-checked={station.id === radio.tuned}
-                  aria-label={stationLabel(station, dict, onAir(station))}
+                  aria-label={stationLabel(station, dict, onAir(station), station.id === radio.tuned && !radio.playing)}
                   tabIndex={i === selected ? 0 : -1}
                   className={styles.station}
                   data-selected={i === selected}
@@ -733,8 +736,8 @@ export function RadioWheel({ dict }: Props) {
                 </p>
               ) : null}
               {isStation(entry) ? (
-                <p className={styles.status} data-live={live} data-row="status">
-                  {live ? dict.onAir : dict.tune}
+                <p className={styles.status} data-live={live} data-silent={silent || undefined} data-row="status">
+                  {live ? dict.onAir : silent ? dict.noSignal : dict.tune}
                 </p>
               ) : null}
             </div>

@@ -146,6 +146,7 @@ export function RadioButton({ dict }: Props) {
             <span className="sr-only">{dict.label}: </span>
             <span className={styles.frequency}>{formatFrequency(entry.frequency)}</span>
             <span className={styles.name}>{entry.name}</span>
+            {radio.playing ? null : <span className="sr-only"> ({dict.noSignal})</span>}
           </>
         ) : (
           <>
@@ -158,8 +159,10 @@ export function RadioButton({ dict }: Props) {
       <span id="radio-gesture" hidden>
         {gesture}
       </span>
-      {/* The button is the control for keyboards and screen readers; the tag only adds a bigger target. */}
-      <span
+      {/* The button above is the control for keyboards and screen readers; this tag adds a bigger pointer target. */}
+      <button
+        type="button"
+        tabIndex={-1}
         className={styles.callout}
         data-side-hint
         data-visible={showCallout}
@@ -167,7 +170,7 @@ export function RadioButton({ dict }: Props) {
         onClick={() => openWheel("browse", "button", button.current)}
       >
         {calloutText}
-      </span>
+      </button>
     </span>
   );
 }

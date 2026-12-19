@@ -15,7 +15,7 @@ import { prefetchNightScene } from "@/features/night/prefetch";
 import type { Locale } from "@/i18n/config";
 import type { Dictionary } from "@/i18n/dictionaries";
 import styles from "./LoadMenu.module.css";
-import { completeLabel, type Save, saveHref, SAVES, slotKey, slotMove, THUMB_SIZES, thumbSrcSet } from "./saves";
+import { completeLabel, type Save, saveHref, saveNeedsHero, SAVES, slotKey, slotMove, THUMB_SIZES, thumbSrcSet } from "./saves";
 import type { SlotWords } from "./slotWords";
 
 type Props = {
@@ -169,7 +169,7 @@ export function LoadMenu({ dict, words, lang, where, open, onClose, radio, onRad
 
   const onSlotClick = (save: Save) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if (waiting) {
+    if (waiting && saveNeedsHero(save)) {
       event.preventDefault();
       setNudge((n) => n + 1);
       // A new string each time, so it is said again.
@@ -243,6 +243,7 @@ export function LoadMenu({ dict, words, lang, where, open, onClose, radio, onRad
             const complete = completeLabel(dict.complete, save.complete);
             const tag = save.tag ? dict.tags[save.tag] : null;
             const here = current === i;
+            const slotWaiting = waiting && saveNeedsHero(save);
             return (
               <li key={save.id} className={styles.item}>
                 <a
@@ -255,7 +256,7 @@ export function LoadMenu({ dict, words, lang, where, open, onClose, radio, onRad
                   data-active={active === i ? "" : undefined}
                   tabIndex={active === i ? 0 : -1}
                   aria-current={here ? "location" : undefined}
-                  aria-disabled={waiting ? "true" : undefined}
+                  aria-disabled={slotWaiting ? "true" : undefined}
                   aria-label={[`${dict.slot} ${number}: ${word}`, ribbon, complete, tag].filter(Boolean).join(". ")}
                   onFocus={() => setActive(i)}
                   onPointerMove={(event) => {
@@ -302,7 +303,7 @@ export function LoadMenu({ dict, words, lang, where, open, onClose, radio, onRad
         </ol>
 
         <div className={styles.foot}>
-          <p className={styles.legend} data-waiting={waiting ? "" : undefined}>
+          <p className={styles.legend} data-waiting={waiting && saveNeedsHero(SAVES[active]) ? "" : undefined}>
             <span className={styles.keys} data-when="ready" aria-hidden="true">
               <kbd>↑</kbd>
               <kbd>↓</kbd>

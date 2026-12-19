@@ -26,6 +26,7 @@ export function ServiceRecord({ record }: Props) {
     <div
       id={SERVICE_RECORD_ID}
       className={styles.record}
+      role="dialog"
       popover="auto"
       aria-labelledby="service-record-title"
       data-lenis-prevent

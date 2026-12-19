@@ -5,7 +5,9 @@ import nextConfig from "../../next.config";
 async function policies(): Promise<Record<string, string>> {
   const rules = (await nextConfig.headers?.()) ?? [];
   return Object.fromEntries(
-    rules.map((rule) => [rule.source, rule.headers.find((header) => header.key === "Cache-Control")?.value ?? ""]),
+    rules
+      .map((rule) => [rule.source, rule.headers.find((header) => header.key === "Cache-Control")?.value ?? ""] as const)
+      .filter(([, value]) => value !== ""),
   );
 }
 
@@ -32,5 +34,17 @@ describe("how long the browser keeps public/'s files", () => {
   it("keeps nothing in development, so a file rebuilt there shows on the next reload", async () => {
     vi.stubEnv("NODE_ENV", "development");
     expect(await policies()).toEqual({});
+  });
+});
+
+describe("HTTP security headers", () => {
+  it("sets baseline security headers on every route", async () => {
+    const rules = (await nextConfig.headers?.()) ?? [];
+    const globalRule = rules.find((rule) => rule.source === "/:path*");
+    const byKey = Object.fromEntries((globalRule?.headers ?? []).map((h) => [h.key, h.value]));
+    expect(byKey["X-Content-Type-Options"]).toBe("nosniff");
+    expect(byKey["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
+    expect(byKey["X-Frame-Options"]).toBe("DENY");
+    expect(byKey["Permissions-Policy"]).toBe("camera=(), microphone=(), geolocation=()");
   });
 });

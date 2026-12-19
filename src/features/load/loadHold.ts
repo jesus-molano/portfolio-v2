@@ -33,11 +33,6 @@ export function isLoadHolding(): boolean {
   return holding;
 }
 
-/** Server render and hydration: nothing loading. */
-export function getServerLoadHolding(): boolean {
-  return false;
-}
-
 export function subscribeLoadHold(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

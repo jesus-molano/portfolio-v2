@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { getSceneLoading, subscribeSceneLoading } from "@/features/hero/sceneLoading";
 import { loadOwnsEntry } from "@/features/load/loadHold";
+import { currentSave, saveHref, SAVES } from "@/features/load/saves";
 import { idFromHash } from "@/lib/hash";
-import { focusInPlace, fragmentTarget, goTo, placeOf, pushFragment } from "@/lib/navigate";
+import { focusInPlace, fragmentTarget, goTo, LANG_SWITCH_KEY, placeOf, pushFragment } from "@/lib/navigate";
 import { reveal } from "@/lib/reveal";
 
 /**
@@ -103,6 +104,34 @@ export function PageEntry() {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+      // Switching language once past the hero preserves the current section and skips the cold-open loader.
+      if (link.hasAttribute("hreflang") && link.origin === window.location.origin && getSceneLoading().entered) {
+        let targetHash = link.hash;
+        if (!targetHash) {
+          const tops = SAVES.map((save, i) => {
+            if (i === 0) return 0;
+            const element = document.getElementById(save.section);
+            return element ? element.getBoundingClientRect().top + window.scrollY : Number.NaN;
+          });
+          const save = SAVES[currentSave(tops, window.scrollY, window.innerHeight)];
+          if (save && save.id !== "hero") {
+            const raw = link.getAttribute("href");
+            if (raw !== null) {
+              targetHash = saveHref(save);
+              link.hash = targetHash;
+              window.setTimeout(() => link.setAttribute("href", raw), 0);
+            }
+          }
+        }
+        if (targetHash) {
+          try {
+            sessionStorage.setItem(LANG_SWITCH_KEY, "1");
+          } catch {
+            // Blocked storage: the other language opens via the start menu.
+          }
+        }
+        return;
+      }
       const id = fragmentTarget(link.href, window.location.href);
       if (!id || !document.getElementById(id)) return;
       event.preventDefault();
