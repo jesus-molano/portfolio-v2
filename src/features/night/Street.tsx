@@ -40,6 +40,8 @@ export function Street({ sets }: { sets: readonly NightSet[] }) {
       uCarX: { value: 0 },
       uHeadColor: { value: new Color(HEADLIGHT) },
       uHeadLevel: { value: 0.55 },
+      uTailColor: { value: new Color("#ff3d6e") },
+      uBrakeLevel: { value: 0.45 },
       uNoise: { value: createNoiseTexture() },
     }),
     [],
@@ -50,6 +52,7 @@ export function Street({ sets }: { sets: readonly NightSet[] }) {
   useFrame(() => {
     // eslint-disable-next-line react-hooks/immutability -- per-frame scene state, the R3F pattern
     uniforms.uCarX.value = night.car.car.x;
+    uniforms.uBrakeLevel.value = 0.45 + 0.75 * night.car.car.brake;
     if (night.stop === lastStop.current) return;
     lastStop.current = night.stop;
     const set = sets[night.stop];

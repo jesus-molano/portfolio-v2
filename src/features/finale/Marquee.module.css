@@ -158,3 +158,25 @@
     opacity: 0.8;
   }
 }
+
+@media (forced-colors: active) {
+  .row {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+
+  .tile::before {
+    background: none;
+    box-shadow: none;
+  }
+
+  .tile[data-tape]::after {
+    background: CanvasText;
+  }
+
+  .stripBulb {
+    background: CanvasText;
+    animation: none;
+  }
+}

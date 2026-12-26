@@ -7,15 +7,23 @@ import {
   Box3,
   Color,
   type Group,
+  type InstancedMesh,
   type Material,
+  Matrix4,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   type Object3D,
+  PlaneGeometry,
+  Quaternion,
+  Vector3,
 } from "three";
+import { palette } from "@/design/tokens";
+import { softDiscFragmentShader, softDiscInstancedVertexShader } from "../shaders/softDisc";
 import { drive, streamFade, wrapZ } from "./drive";
 import { TRAFFIC_URLS } from "./modelUrls";
 import { makeTraffic, restingY } from "./trafficLayout";
+import { world } from "./world";
 
 type Props = { animate: boolean; perLane?: number };
 
@@ -39,6 +47,11 @@ const TRAFFIC_PAINT = {
 /** Lamp glow on the traffic: warm headlights, red tail lights. */
 const HEADLIGHT = "#ffe1b8";
 const TAILLIGHT = "#ff3344";
+
+const SHADOW_FLAT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
+const SHADOW_MATRIX = new Matrix4();
+const SHADOW_POS = new Vector3();
+const SHADOW_SCALE = new Vector3();
 
 /** Our material for one of a traffic model's materials, painted `paint`. */
 function trafficMaterial(source: MeshStandardMaterial, paint: string): Material {
@@ -70,6 +83,13 @@ export function Traffic({ animate, perLane = 3 }: Props) {
   const gltfs = useGLTF([...CAR_MODELS]);
   const cars = useMemo(() => makeTraffic(perLane, CAR_MODELS.length), [perLane]);
   const groups = useRef<Array<Group | null>>([]);
+  const shadows = useRef<InstancedMesh>(null);
+  const shadowGeometry = useMemo(() => new PlaneGeometry(1, 1), []);
+  useEffect(() => () => shadowGeometry.dispose(), [shadowGeometry]);
+  const shadowUniforms = useMemo(
+    () => ({ uColor: { value: new Color(palette.night) }, uOpacity: { value: 0.62 } }),
+    [],
+  );
   // Each model's lowest point (its tyres) is a little off y = 0: rest it on the road.
   const heights = useMemo(
     () => gltfs.map((gltf) => restingY(new Box3().setFromObject(gltf.scene).min.y)),
@@ -107,13 +127,22 @@ export function Traffic({ animate, perLane = 3 }: Props) {
 
   const update = (distance: number) => {
     const time = distance / drive.speed;
+    const shadowMesh = shadows.current;
     cars.forEach((car, i) => {
       const group = groups.current[i];
       if (!group) return;
       const z = wrapZ(car.z0 + time * car.relative);
+      const fade = Math.max(0.001, streamFade(z));
       group.position.set(car.x, heights[car.model], z);
-      group.scale.setScalar(Math.max(0.001, streamFade(z)));
+      group.scale.setScalar(fade);
+      if (shadowMesh) {
+        SHADOW_POS.set(car.x, world.road.y + 0.015, z);
+        SHADOW_SCALE.set(2.4 * fade, 5.2 * fade, 1);
+        SHADOW_MATRIX.compose(SHADOW_POS, SHADOW_FLAT, SHADOW_SCALE);
+        shadowMesh.setMatrixAt(i, SHADOW_MATRIX);
+      }
     });
+    if (shadowMesh) shadowMesh.instanceMatrix.needsUpdate = true;
   };
 
   // Layout effect: placed before the first frame, also in demand mode.
@@ -136,6 +165,23 @@ export function Traffic({ animate, perLane = 3 }: Props) {
           <primitive object={clones[i]} />
         </group>
       ))}
+      <instancedMesh
+        ref={shadows}
+        args={[shadowGeometry, undefined, cars.length]}
+        frustumCulled={false}
+        renderOrder={2}
+      >
+        <shaderMaterial
+          uniforms={shadowUniforms}
+          vertexShader={softDiscInstancedVertexShader}
+          fragmentShader={softDiscFragmentShader}
+          transparent
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-2}
+          polygonOffsetUnits={-2}
+        />
+      </instancedMesh>
     </group>
   );
 }

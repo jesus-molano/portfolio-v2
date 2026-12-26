@@ -5,7 +5,7 @@
  * meets the road. The puddle mask makes the streaks break up. Lane lines
  * run along +x (the street's direction). Fog as everywhere else.
  */
-export const WET_ROAD_LIGHTS = 6;
+export const WET_ROAD_LIGHTS = 7;
 
 export const wetRoadVertexShader = /* glsl */ `
   varying vec3 vWorld;
@@ -33,6 +33,8 @@ export const wetRoadFragmentShader = /* glsl */ `
   uniform float uCarX;
   uniform vec3 uHeadColor;
   uniform float uHeadLevel;
+  uniform vec3 uTailColor;
+  uniform float uBrakeLevel;
   uniform sampler2D uNoise;
   uniform vec3 fogColor;
   uniform float fogNear;
@@ -99,6 +101,17 @@ export const wetRoadFragmentShader = /* glsl */ `
       float fan = exp(-left * left) + exp(-right * right);
       float reach = smoothstep(0.0, 1.2, ahead) * exp(-ahead * 0.16);
       color += uHeadColor * uHeadLevel * fan * reach * (0.35 + 0.65 * wet);
+    }
+
+    // The tail and brake lights' streaks on the wet asphalt behind the car.
+    float behind = (uCarX - 2.15) - vWorld.x;
+    if (behind > 0.0 && uBrakeLevel > 0.0) {
+      float spread = 0.28 + behind * 0.22;
+      float left = (vWorld.z + 0.6) / spread;
+      float right = (vWorld.z - 0.6) / spread;
+      float tailFan = exp(-left * left) + exp(-right * right);
+      float reach = smoothstep(0.0, 0.35, behind) * exp(-behind * 0.28);
+      color += uTailColor * uBrakeLevel * tailFan * reach * (0.35 + 0.65 * wet);
     }
 
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);

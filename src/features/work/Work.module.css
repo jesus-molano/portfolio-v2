@@ -264,7 +264,7 @@
 
 .reelLabel {
   font-family: var(--va-font-mono);
-  font-size: 0.56rem;
+  font-size: 0.64rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
@@ -337,9 +337,9 @@
 .superLine {
   display: block;
   margin-top: 0.3rem;
-  font-size: 0.6rem;
-  letter-spacing: 0.16em;
-  color: color-mix(in srgb, var(--va-color-cream) 62%, transparent);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--va-color-cream) 82%, transparent);
 }
 
 .liveDot {

@@ -308,7 +308,7 @@ const NightWorld = memo(function NightWorld({ tier, timeline, work, locale }: Wo
         <Street sets={SETS} />
         <SceneErrorBoundary name="Night car">
           <Suspense fallback={null}>
-            <CarNight />
+            <CarNight tier={tier} />
           </Suspense>
         </SceneErrorBoundary>
       </group>

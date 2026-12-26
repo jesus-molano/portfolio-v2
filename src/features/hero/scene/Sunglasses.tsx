@@ -94,14 +94,20 @@ function lensMaterial(): MeshPhysicalMaterial {
   return material;
 }
 
-/** Swaps the model's materials for ours, once per loaded scene. */
-function prepare(scene: Group): Prepared {
+/** Swaps the model's materials for ours, once per scene (shared by hero and night clones). */
+export function prepareSunglasses(scene: Group, tier: QualityTier = "high"): Prepared {
   const stored = scene.userData[PREPARED_KEY] as Prepared | undefined;
-  if (stored) return stored;
+  if (stored) {
+    stored.lens.clearcoat = tier === "high" ? LENS.clearcoat : 0;
+    stored.lens.clearcoatRoughness = LENS.clearcoatRoughness;
+    return stored;
+  }
   const frame = new MeshStandardMaterial(FRAME);
   frame.name = "Frame";
   const lens = lensMaterial();
   lens.name = "Lens";
+  lens.clearcoat = tier === "high" ? LENS.clearcoat : 0;
+  lens.clearcoatRoughness = LENS.clearcoatRoughness;
   scene.traverse((object) => {
     if (!(object instanceof Mesh)) return;
     const source = object.material as MeshStandardMaterial;
@@ -134,10 +140,7 @@ export function Sunglasses({ head, tier }: Props) {
   // Layout effect: on before the first frame, also with frameloop="demand".
   useLayoutEffect(() => {
     if (!head) return;
-    const { glasses, lens } = prepare(scene);
-    // The clear coat is a second specular layer: high tier only.
-    lens.clearcoat = tier === "high" ? LENS.clearcoat : 0;
-    lens.clearcoatRoughness = LENS.clearcoatRoughness;
+    const { glasses } = prepareSunglasses(scene, tier);
     head.add(glasses);
     invalidate();
     return () => {

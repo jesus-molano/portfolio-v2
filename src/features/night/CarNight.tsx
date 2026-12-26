@@ -4,9 +4,12 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, Color, type Group, type Object3D, Quaternion, UniformsLib, UniformsUtils, Vector3 } from "three";
+import { palette } from "@/design/tokens";
 import { prepareCar } from "@/features/hero/scene/Car";
 import { CAR_MODEL, WHEEL_RADIUS } from "@/features/hero/scene/carModel";
 import { CAR_URL } from "@/features/hero/scene/modelUrls";
+import { softDiscFragmentShader, softDiscVertexShader } from "@/features/hero/shaders/softDisc";
+import type { QualityTier } from "@/features/hero/useQualityTier";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { StageTimeline } from "@/features/work/workTimeline";
 import { stepCarMotion } from "./carMotion";
@@ -32,8 +35,11 @@ const WHEEL_NAMES = ["wheel_front_l", "wheel_front_r", "wheel_rear_l", "wheel_re
 const LAMPS: Glow[] = [
   { position: [2.12, 0.62, -0.62], size: 0.9, color: HEADLIGHT, intensity: 2.6 },
   { position: [2.12, 0.62, 0.62], size: 0.9, color: HEADLIGHT, intensity: 2.6 },
-  { position: [-2.18, 0.72, -0.6], size: 0.7, color: "#ff3d6e", intensity: 2.2 },
-  { position: [-2.18, 0.72, 0.6], size: 0.7, color: "#ff3d6e", intensity: 2.2 },
+  // Slightly behind and outboard of the trunk geometry so additive sprites never hard-clip into the body.
+  { position: [-2.28, 0.76, -0.62], size: 0.62, color: "#ff3d6e", intensity: 2.2 },
+  { position: [-2.28, 0.76, 0.62], size: 0.62, color: "#ff3d6e", intensity: 2.2 },
+  // Faint dashboard bounce so the open cockpit and driver silhouette stay readable at night.
+  { position: [0.35, 0.96, -0.4], size: 0.95, color: "#ff9fc4", intensity: 0.24 },
 ];
 const TAILS = [2, 3];
 
@@ -72,11 +78,15 @@ export function CarDrive({ timeline }: { timeline: StageTimeline }) {
  * sweeping the street ahead and the brake lights on at every stop line.
  * Faces +x, the street's direction.
  */
-export function CarNight() {
+export function CarNight({ tier = "high" }: { tier?: QualityTier }) {
   const { scene } = useGLTF(CAR_URL);
   const group = useRef<Group>(null);
   const body = useRef<Group>(null);
   const glows = useRef<GlowHandle | null>(null);
+  const shadowUniforms = useMemo(
+    () => ({ uColor: { value: new Color(palette.night) }, uOpacity: { value: 0.78 } }),
+    [],
+  );
   const owned = useMemo(() => {
     prepareCar(scene);
     // Its own geometries, materials and textures (cloneOwned), released with the night.
@@ -127,7 +137,7 @@ export function CarNight() {
     const len = Math.max(1e-3, Math.hypot(toCam, camera.position.y - 0.7, camera.position.z));
     const ahead = Math.min(1, Math.max(0, toCam / len + 0.15) * 1.6);
     const behind = Math.min(1, Math.max(0, -toCam / len + 0.15) * 1.6);
-    for (let i = 0; i < LAMPS.length; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       const tail = TAILS.includes(i);
       glows.current?.setLevel(i, tail ? brake * behind : ahead);
     }
@@ -142,7 +152,7 @@ export function CarNight() {
         <group rotation-y={-Math.PI / 2}>
           <primitive object={model} />
           {/* On every tier, as in the hero: a phone's close shots without him were an empty car. */}
-          <NightDriver />
+          <NightDriver tier={tier} />
         </group>
         <Glows glows={LAMPS} handle={glows} />
         {LAMPS.slice(0, 2).map((lamp, i) => (
@@ -167,6 +177,20 @@ export function CarNight() {
           </mesh>
         ))}
       </group>
+      {/* Contact shadow kept outside `body` so it stays flat on the wet street while the body pitches. */}
+      <mesh rotation-x={-Math.PI / 2} position-y={0.015} renderOrder={2}>
+        <planeGeometry args={[6.0, 3.0]} />
+        <shaderMaterial
+          uniforms={shadowUniforms}
+          vertexShader={softDiscVertexShader}
+          fragmentShader={softDiscFragmentShader}
+          transparent
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-2}
+          polygonOffsetUnits={-2}
+        />
+      </mesh>
     </group>
   );
 }
