@@ -81,8 +81,8 @@ section follows.
 Everything the page uses from elsewhere keeps its licence next to it, and
 the end credits name every author:
 
-- 3D models: `public/models/*/LICENSE.txt` (the convertible is CC BY 3.0,
-  Poly by Google; the traffic and the driver's assets are CC0).
+- 3D models: `public/models/*/LICENSE.txt` (the GT roadster is an original
+  brand-free model; the traffic and the driver's assets are CC0).
 - Radio music: `public/music/LICENSE.txt`, track by track.
 - The cats: `public/interlude/LICENSE.txt` (built on the XR Blocks "Cat",
   Apache-2.0).

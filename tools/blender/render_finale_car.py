@@ -211,7 +211,7 @@ def principled(material):
 
 
 def dress(material, atlas):
-    """Car.tsx's materials, by the names refine_convertible.py gives the faces."""
+    """Car.tsx's materials, by the names build_convertible.py gives the faces."""
     name = material.name.split(".")[0]
     if name == "Glass":
         # A faint tint looking through, a mirror toward grazing angles.

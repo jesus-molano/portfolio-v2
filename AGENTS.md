@@ -637,9 +637,11 @@ also exists as real DOM for keyboard and screen-reader users.
     > /tmp/driver.build.glb`, then run `python
     tools/blender/refine_driver_hair.py /tmp/driver.build.glb
     tools/models/source/makehuman-driver/driver.glb` (the driver's source,
-    which the Blender scripts read) and `node tools/models/compress.mjs`
-    (the page's copy, `public/models/makehuman-driver/driver.glb`); both
-    are deterministic. In
+    which the Blender scripts read), then `python3
+    tools/blender/clean_driver_tee.py` (strips residual MakeHuman logos and
+    the maroon neck rib) and `node tools/models/compress.mjs` (the page's
+    copy, `public/models/makehuman-driver/driver.glb`); all are
+    deterministic. In
     Cycles check renders raise `cycles.transparent_max_bounces` (twelve
     stacked layers; the default 8 draws black bands). It is posed with
     two-bone IK at load time
@@ -2035,7 +2037,7 @@ also exists as real DOM for keyboard and screen-reader users.
     order: La Reina / The Queen, Kira; El Gordo / Fats, Tom; Satanás /
     Satan, Dante; El Enano / Shorty, Odin), then THANKS FOR DRIVING BY and the GitHub
     and LinkedIn tickets (`#contact`, `rel="me"`, never the email), then
-    the fine print: PROPS AND SETS (the CC BY 3.0 car, the CC0 traffic and
+    the fine print: PROPS AND SETS (the CC0 traffic and
     body, the cats' Apache-2.0 base as a modified version, the map's
     public-domain relief), every radio track in its author's format, the
     typefaces, HIS TOOLKIT and BUILT WITH (no name in both: what this site is

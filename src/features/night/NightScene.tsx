@@ -365,7 +365,7 @@ function NightEnvironments({ tier }: { tier: QualityTier }) {
       addPanel(preset.keyB.color, preset.keyB.intensity, preset.keyB.pos, preset.keyB.scale);
       addPanel(preset.keyC.color, preset.keyC.intensity, preset.keyC.pos, preset.keyC.scale);
       addPanel(preset.sky, 0.65, [0, 20, 0], [40, 40, 1], Math.PI / 2);
-      return generator.fromScene(scratch, 0.04);
+      return generator.fromScene(scratch, 0.04, 0.1, 100, { size: tier === "high" ? 128 : 64 });
     });
     plane.dispose();
     disposables.forEach((m) => m.dispose());

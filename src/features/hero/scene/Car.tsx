@@ -73,7 +73,7 @@ type PaintUniform = { value: Color };
 
 /**
  * Atlas alpha: 1 keeps the colour, 0.5 is paint, 0.25 is a lamp (see
- * tools/blender/refine_convertible.py). Tints the paint pixels with uPaint
+ * tools/blender/build_convertible.py). Tints the paint pixels with uPaint
  * and leaves `lampMask` for the emissive pass.
  */
 const ATLAS_MASK_FRAGMENT = `#include <map_fragment>
@@ -87,7 +87,7 @@ const ATLAS_MASK_FRAGMENT = `#include <map_fragment>
 
 /**
  * Bodywork paint. The atlas alpha marks the paint (0.5) and the lamps (0.25)
- * against everything else (1), see tools/blender/refine_convertible.py: only
+ * against everything else (1), see tools/blender/build_convertible.py: only
  * the paint is tinted; lamps keep their colour from the atlas and glow, red
  * tail lights in their own colour, headlights warm.
  */
@@ -259,7 +259,7 @@ function makeBlurDisc(map: Texture, circle: UvCircle): CanvasTexture | null {
   return texture;
 }
 
-/** Materials by the names tools/blender/refine_convertible.py gives the faces. */
+/** Materials by the names tools/blender/build_convertible.py gives the faces. */
 function carMaterial(source: MeshStandardMaterial, rim: RimUniforms, paint: PaintUniform): Material {
   const map = source.map;
   switch (source.name) {

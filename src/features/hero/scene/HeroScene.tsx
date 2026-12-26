@@ -65,8 +65,15 @@ function HeroKeyLight({ high }: { high: boolean }) {
     return o;
   }, []);
 
+  // Keep castShadow constant so numDirLightShadows never flips the program cache key mid-visit
+  // or on Intel HD/UHD (initial level 4); toggle shadow intensity and updates instead.
+  const initialShadow = high && qualityRuntime.shadow;
   useFrame(() => {
-    if (light.current) light.current.castShadow = high && qualityRuntime.shadow;
+    const l = light.current;
+    if (!l) return;
+    const on = high && qualityRuntime.shadow;
+    l.shadow.intensity = on ? 1 : 0;
+    l.shadow.autoUpdate = on;
   });
 
   return (
@@ -79,6 +86,8 @@ function HeroKeyLight({ high }: { high: boolean }) {
         intensity={LIGHT.key}
         color={palette.amber}
         castShadow={high}
+        shadow-intensity={initialShadow ? 1 : 0}
+        shadow-autoUpdate={initialShadow}
         shadow-mapSize={[512, 512]}
         shadow-camera-left={-3.5}
         shadow-camera-right={3.5}

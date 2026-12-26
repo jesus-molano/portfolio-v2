@@ -9,6 +9,7 @@ import {
   RGBAFormat,
   type Scene,
   UnsignedByteType,
+  Vector2,
   Vector3,
   Vector4,
   WebGLRenderTarget,
@@ -178,6 +179,7 @@ export function createPlanarMirror({
   });
   const textureMatrix = new Matrix4();
   const savedSize = { x: 0, y: 0 };
+  const drawSize = new Vector2();
   const camPos = new Vector3();
   const camLook = new Vector3();
   const camUp = new Vector3();
@@ -193,11 +195,9 @@ export function createPlanarMirror({
   const registryList: Object3D[] = [];
 
   const ensureSize = (gl: WebGLRenderer) => {
-    const dpr = gl.getPixelRatio();
-    const w = gl.domElement.clientWidth || gl.domElement.width / Math.max(1, dpr);
-    const h = gl.domElement.clientHeight || gl.domElement.height / Math.max(1, dpr);
-    const nextW = Math.max(1, Math.round(w * dpr * scale));
-    const nextH = Math.max(1, Math.round(h * dpr * scale));
+    gl.getDrawingBufferSize(drawSize);
+    const nextW = Math.max(1, Math.round(drawSize.x * scale));
+    const nextH = Math.max(1, Math.round(drawSize.y * scale));
     if (nextW === savedSize.x && nextH === savedSize.y) return;
     savedSize.x = nextW;
     savedSize.y = nextH;

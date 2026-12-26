@@ -195,7 +195,7 @@ export const roadFragmentShader = /* glsl */ `
           + texture2D(uMirrorMap, uvU).rgb * 0.25
           + texture2D(uMirrorMap, uvD).rgb * 0.25;
         sampled = max(sampled, vec3(0.0));
-        mirrorWeight = uMirrorMix * (0.35 + 0.65 * gloss) * smoothstep(220.0, 20.0, eyeDistance);
+        mirrorWeight = uMirrorMix * (0.35 + 0.65 * gloss) * (1.0 - smoothstep(20.0, 220.0, eyeDistance));
         envColor = mix(envColor, sampled, mirrorWeight);
       }
     }

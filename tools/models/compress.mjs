@@ -20,8 +20,9 @@
  * Nothing else changes: no node, mesh, material, skin or bone is renamed,
  * merged or removed (no join, flatten, weld, palette or general prune), so
  * every name Driver.tsx, driverPose.ts, NightDriver.tsx and Traffic.tsx look
- * up is still there. The convertible (Car.tsx reads its raw float arrays)
- * and the aviators (54 KB) are not compressed.
+ * up is still there. The convertible (`vice-convertible/convertible.glb`) is
+ * compressed with per-mesh quantization so its wheel pivots stay centred at
+ * (0, 0); the aviators (54 KB) are not compressed.
  *
  * It writes what it made each model from to tools/models/sources.json (the
  * SHA-256 of this script, of the source and of the model), and
