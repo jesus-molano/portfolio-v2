@@ -294,7 +294,7 @@ export function prepareCar(scene: Group): RimUniforms {
     const source = object.material as MeshStandardMaterial;
     if (source.name === "Rim" && source.map && !blurSource) {
       const { position, uv } = object.geometry.attributes;
-      const circle = uv ? rimUvCircle(position.array, uv.array) : null;
+      const circle = uv ? rimUvCircle(position, uv) : null;
       if (circle) blurSource = { map: source.map, circle };
     }
     let material = swapped.get(source);
@@ -327,7 +327,7 @@ export function Car({ animate, tier }: Props) {
   const { scene } = useGLTF(CAR_URL);
   const ride = useRef<Group>(null);
   const contactShadow = useRef<Mesh>(null);
-  const parts = useRef<{ wheels: Object3D[]; body?: Object3D; rim?: RimUniforms }>({ wheels: [] });
+  const parts = useRef<{ wheels: Object3D[]; body?: Object3D; bodyBaseY: number; rim?: RimUniforms }>({ wheels: [], bodyBaseY: 0 });
   useEffect(() => (contactShadow.current ? registerNoMirror(contactShadow.current) : undefined), []);
   const shadowUniforms = useMemo(
     () => ({ uColor: { value: new Color(palette.night) }, uOpacity: { value: 0.7 } }),
@@ -337,11 +337,13 @@ export function Car({ animate, tier }: Props) {
 
   // Layout effect: the paint swap lands before the first frame renders.
   useLayoutEffect(() => {
+    const body = scene.getObjectByName("body");
     parts.current = {
       wheels: WHEEL_NAMES.map((name) => scene.getObjectByName(name)).filter(
         (o): o is Object3D => Boolean(o),
       ),
-      body: scene.getObjectByName("body"),
+      body,
+      bodyBaseY: body?.position.y ?? 0,
       rim: prepareCar(scene),
     };
   }, [scene]);
@@ -357,7 +359,7 @@ export function Car({ animate, tier }: Props) {
     const t = state.clock.elapsedTime;
     // The model faces +z; it is rotated 180 degrees, so a positive spin rolls forward (-z).
     const spin = drive.distance / WHEEL_RADIUS;
-    const { wheels, body, rim } = parts.current;
+    const { wheels, body, bodyBaseY, rim } = parts.current;
     // Per-frame mutation of scene objects is the R3F pattern; nothing here feeds React state.
     // eslint-disable-next-line react-hooks/immutability
     for (const wheel of wheels) wheel.rotation.x = spin;
@@ -372,7 +374,7 @@ export function Car({ animate, tier }: Props) {
       ride.current.position.y = Math.sin(t * 2.3) * 0.01 + Math.sin(t * 6.1) * 0.004;
       ride.current.rotation.z = Math.sin(t * 0.8) * 0.004;
       ride.current.rotation.x = Math.sin(t * 1.7) * 0.003;
-      if (body) body.position.y = ride.current.position.y / CAR_MODEL.scale;
+      if (body) body.position.y = bodyBaseY + ride.current.position.y / CAR_MODEL.scale;
     }
   });
 

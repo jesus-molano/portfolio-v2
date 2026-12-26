@@ -47,7 +47,9 @@ function fonts() {
   if (!existsSync(chunks)) throw new Error("No faces in .art-cache/fonts: run pnpm build once, so they can be taken from .next/static.");
   const css = readdirSync(chunks).filter((f) => f.endsWith(".css")).map((f) => readFileSync(path.join(chunks, f), "utf8")).join("");
   for (const [family, file] of missing) {
-    const face = [...css.matchAll(/@font-face\{([^}]*)\}/g)].map((m) => m[1]).find((b) => b.includes(`font-family:${family};`) && b.includes("U+0000-00FF"));
+    const face = [...css.matchAll(/@font-face\{([^}]*)\}/g)]
+      .map((m) => m[1])
+      .find((b) => (b.includes(`font-family:${family};`) || b.includes(`font-family:"${family}";`)) && (b.includes("U+0000-00FF") || b.includes("U+??")));
     const src = face?.match(/url\(\.\.\/media\/([^)]+)\)/)?.[1];
     if (!src) throw new Error(`No latin ${family} in the build's stylesheets.`);
     copyFileSync(path.join(ROOT, ".next", "static", "media", src), path.join(FONTS, file));
@@ -79,7 +81,7 @@ function tokenCss() {
     .join(" ");
 }
 
-const { chromium } = await import("playwright").catch(() => import("/opt/node22/lib/node_modules/playwright/index.mjs"));
+const { chromium } = await import("playwright").catch(() => import(process.env.PLAYWRIGHT_GLOBAL ?? "/opt/node22/lib/node_modules/playwright/index.mjs"));
 fonts();
 const claw = await clawSvg();
 const template = readFileSync(path.join(HERE, "card.html"), "utf8");

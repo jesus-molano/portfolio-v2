@@ -16,8 +16,8 @@
  * same address would not have.
  */
 
-/** "Convertible" by Poly by Google, CC BY 3.0 (see public/models/poly-convertible). */
-export const CAR_URL = "/models/poly-convertible/convertible.glb?v=94de61872e";
+/** Original GT roadster built by tools/blender/build_convertible.py (see public/models/vice-convertible). */
+export const CAR_URL = "/models/vice-convertible/convertible.glb?v=eede2a5cf1";
 
 /** Jesús, built with MakeHuman / MPFB from CC0 assets (see public/models/makehuman-driver). */
 export const DRIVER_URL = "/models/makehuman-driver/driver.glb?v=602a503468";

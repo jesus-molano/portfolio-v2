@@ -45,11 +45,11 @@ const WET = {
 } as const;
 
 /**
- * The hero's tail lights, relative to CAR_POSITION: the centres of the lamp
- * faces of convertible.glb (atlas alpha 0.25, red), at the scale and turn
- * Car.tsx gives the model.
+ * The hero's tail lights, relative to CAR_POSITION: the centres of the ruby
+ * side pods of vice-convertible/convertible.glb (x=±1.12, y=5.03, z=1.88),
+ * at the scale (0.45) and turn Car.tsx gives the model.
  */
-const TAIL_LIGHT = { x: 0.64, y: 0.9, z: 2.1 } as const;
+const TAIL_LIGHT = { x: 0.5, y: 0.85, z: 2.26 } as const;
 
 /** Wet causeway with curbs and a W-beam guardrail on both sides. */
 export function Road({ animate, tier }: Props) {

@@ -37,6 +37,28 @@ describe("rimUvCircle", () => {
     expect(circle?.radius).toBeCloseTo(0.05);
   });
 
+  it("reads quantized BufferAttribute-like accessors accurately", () => {
+    const pos = [
+      [0.1, 0, 0],
+      [0.1, 0.5, 0],
+      [0.1, 0, 0.5],
+      [0.1, -0.5, 0],
+    ];
+    const uv = [
+      [0.75, 0.75],
+      [0.85, 0.75],
+      [0.75, 0.85],
+      [0.65, 0.75],
+    ];
+    const circle = rimUvCircle(
+      { count: pos.length, getX: (i) => pos[i][0], getY: (i) => pos[i][1], getZ: (i) => pos[i][2] },
+      { count: uv.length, getX: (i) => uv[i][0], getY: (i) => uv[i][1] },
+    );
+    expect(circle?.u).toBeCloseTo(0.75);
+    expect(circle?.v).toBeCloseTo(0.75);
+    expect(circle?.radius).toBeCloseTo(0.1);
+  });
+
   it("returns null for an empty geometry", () => {
     expect(rimUvCircle([], [])).toBeNull();
   });

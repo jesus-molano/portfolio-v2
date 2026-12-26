@@ -8,20 +8,6 @@
  */
 import { stationCredits, type Credit } from "@/features/music/stations";
 
-/**
- * "Convertible" by Poly by Google, CC BY 3.0: the licence asks for the
- * source, the licence and a note that it was modified (refine_convertible.py
- * paints the badges out and splits the materials).
- */
-export const CAR_CREDIT = {
-  title: "Convertible",
-  author: "Poly by Google",
-  sourceUrl: "https://poly.pizza/m/dggOiBLYyuR",
-  licence: "CC BY 3.0",
-  licenceUrl: "https://creativecommons.org/licenses/by/3.0/",
-  modified: true,
-} as const;
-
 /** The cats' base mesh: Apache-2.0 asks for the licence and a note of changes (public/interlude/LICENSE.txt holds the text). */
 export const CAT_BASE_CREDIT = {
   title: "Cat",

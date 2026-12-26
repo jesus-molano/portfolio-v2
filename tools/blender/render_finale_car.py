@@ -2,8 +2,8 @@
 
 The end credits open on the Afterglow cinema at dawn (tools/art/finale),
 with the hero's car parked at the kerb. This renders that car from the real
-model, public/models/poly-convertible/convertible.glb ("Convertible" by
-Poly by Google, CC BY 3.0; the end credits carry the credit), dressed the
+model, tools/models/source/vice-convertible/convertible.glb (an original
+GT roadster built by tools/blender/build_convertible.py), dressed the
 way the hero dresses it (src/features/hero/scene/Car.tsx): the atlas
 colours, with only the masked paint tinted the hero's deep blue under a
 clear coat.
@@ -65,7 +65,7 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-MODEL = os.path.join(ROOT, "public/models/poly-convertible/convertible.glb")
+MODEL = os.path.join(ROOT, "tools/models/source/vice-convertible/convertible.glb")
 
 # The dawn plates (tools/art/finale/build.mjs PLATES): the plate camera in
 # world metres and frame units, the car's centre on the street, and the
@@ -598,7 +598,7 @@ def main():
             "y1": (cam["cy"] - y0) * depth / cam["f"] + cam["y"] - STREET,
         }
         meta = {
-            "about": "Render of public/models/poly-convertible/convertible.glb by tools/blender/render_finale_car.py; do not edit.",
+            "about": "Render of tools/models/source/vice-convertible/convertible.glb by tools/blender/render_finale_car.py; do not edit.",
             "plate": name,
             "cam": cam,
             "car": car,

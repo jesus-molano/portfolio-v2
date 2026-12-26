@@ -34,11 +34,11 @@ const WHEEL_NAMES = ["wheel_front_l", "wheel_front_r", "wheel_rear_l", "wheel_re
  * never the LIVE red (palette.onAir is the tally's alone).
  */
 const LAMPS: Glow[] = [
-  { position: [2.12, 0.62, -0.62], size: 0.9, color: HEADLIGHT, intensity: 2.6 },
-  { position: [2.12, 0.62, 0.62], size: 0.9, color: HEADLIGHT, intensity: 2.6 },
-  // Slightly behind and outboard of the trunk geometry so additive sprites never hard-clip into the body.
-  { position: [-2.28, 0.76, -0.62], size: 0.62, color: "#ff3d6e", intensity: 2.2 },
-  { position: [-2.28, 0.76, 0.62], size: 0.62, color: "#ff3d6e", intensity: 2.2 },
+  { position: [2.26, 0.63, -0.44], size: 0.86, color: HEADLIGHT, intensity: 2.4 },
+  { position: [2.26, 0.63, 0.44], size: 0.86, color: HEADLIGHT, intensity: 2.4 },
+  // Slightly behind the ruby side pods of vice-convertible/convertible.glb so additive halos never clip into the body.
+  { position: [-2.29, 0.85, -0.5], size: 0.58, color: "#ff3d6e", intensity: 2.1 },
+  { position: [-2.29, 0.85, 0.5], size: 0.58, color: "#ff3d6e", intensity: 2.1 },
   // Faint dashboard bounce so the open cockpit and driver silhouette stay readable at night.
   { position: [0.35, 0.96, -0.4], size: 0.95, color: "#ff9fc4", intensity: 0.24 },
 ];
