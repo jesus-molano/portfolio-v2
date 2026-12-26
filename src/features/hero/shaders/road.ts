@@ -223,7 +223,11 @@ export const roadFragmentShader = /* glsl */ `
     // Paint is matte: no reflection on the lines.
     color = mix(color, paintColor, paint);
 
+    vec3 horiz = vec3(vWorld.x - cameraPosition.x, 0.03 * max(eyeDistance, 1.0), vWorld.z - cameraPosition.z);
+    float horizLen = length(horiz);
+    vec3 horizDir = horizLen > 1e-4 ? horiz / horizLen : vec3(0.0, 0.0, -1.0);
+    vec3 dirFog = mix(fogColor, skyGradient(horizDir, toSun), 0.45);
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-    gl_FragColor = vec4(mix(color, fogColor, fogFactor), 1.0);
+    gl_FragColor = vec4(mix(color, dirFog, fogFactor), 1.0);
   }
 `;

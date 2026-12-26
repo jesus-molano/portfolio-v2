@@ -304,6 +304,9 @@ export function prepareCar(scene: Group): RimUniforms {
       swapped.set(source, material);
     }
     object.material = material;
+    const isGlass = source.name === "Glass";
+    object.castShadow = !isGlass;
+    object.receiveShadow = !isGlass;
   });
   if (blurSource) {
     rim.uBlurMap.value = makeBlurDisc(blurSource.map, blurSource.circle);

@@ -133,8 +133,12 @@ export const waterFragmentShader = /* glsl */ `
     float sheen = exp((cosSun - 1.0) * 14.0);
     vec3 glitter = uGlint * (sparkle * 2.6 + sheen * 0.1) * (0.3 + fresnel);
 
+    vec3 horiz = vec3(vWorld.x - cameraPosition.x, 0.03 * max(eyeDistance, 1.0), vWorld.z - cameraPosition.z);
+    float horizLen = length(horiz);
+    vec3 horizDir = horizLen > 1e-4 ? horiz / horizLen : vec3(0.0, 0.0, -1.0);
+    vec3 dirFog = mix(fogColor, skyGradient(horizDir, toSun), 0.45);
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-    color = mix(color, fogColor, fogFactor);
+    color = mix(color, dirFog, fogFactor);
     // The glints shine through the haze more than the water does.
     color += glitter * (1.0 - fogFactor * 0.6);
     gl_FragColor = vec4(color, 1.0);

@@ -75,18 +75,23 @@ export function applyDriverMaterials(root: Object3D): void {
     // The skinned bounds are the bind pose's; the posed arms leave them.
     object.frustumCulled = false;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
+    let alphaFeature = false;
     for (const material of materials as MeshStandardMaterial[]) {
       if (material.name.startsWith("HairShell")) {
         material.transparent = false;
         material.depthWrite = true;
         material.side = FrontSide;
+        alphaFeature = true;
       }
       if (material.name === "Brows" || material.name === "Lashes") {
         material.depthWrite = false;
         material.forceSinglePass = true;
+        alphaFeature = true;
       }
       if (material.name === "Earring") styleEarring(material);
     }
+    object.castShadow = !alphaFeature;
+    object.receiveShadow = !alphaFeature;
   });
 }
 

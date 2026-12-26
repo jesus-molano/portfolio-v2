@@ -1,9 +1,9 @@
 "use client";
 
-import type { WebGLRenderer } from "three";
+import { type DirectionalLight, Object3D, PCFShadowMap, type WebGLRenderer } from "three";
 
-import { Canvas, type RootState } from "@react-three/fiber";
-import { memo, Suspense, useSyncExternalStore } from "react";
+import { Canvas, type RootState, useFrame } from "@react-three/fiber";
+import { memo, Suspense, useMemo, useRef, useSyncExternalStore } from "react";
 import { palette } from "@/design/tokens";
 import { getHeroCovered, getHeroInView } from "../heroCover";
 import { SceneErrorBoundary } from "../SceneErrorBoundary";
@@ -35,7 +35,7 @@ import { Waterfront } from "./Waterfront";
 import { SHOTS } from "./shots";
 import { CAR_POSITION } from "./drive";
 import { heroFrameloop, type HeroFrameloopInput } from "./heroFrameloop";
-import { getQuality, getServerQuality, seedFromRenderer, subscribeQuality } from "./qualityStore";
+import { getQuality, getServerQuality, qualityRuntime, seedFromRenderer, subscribeQuality } from "./qualityStore";
 import { sunDirection } from "./skyUniforms";
 import { useCanvasDpr } from "./useCanvasDpr";
 import { isWarm } from "./warmup";
@@ -51,8 +51,47 @@ import { world } from "./world";
  */
 const LIGHT = { environment: 1.4, hemisphere: 0.25, key: 3.6, exposure: 1.0 } as const;
 
-/** A directional light shines from its position toward the origin. */
-const KEY_POSITION = sunDirection(CAR_POSITION).multiplyScalar(100).toArray();
+/** A directional light shines from its position toward the hero car. */
+const KEY_POSITION: [number, number, number] = sunDirection(CAR_POSITION)
+  .multiplyScalar(100)
+  .add({ x: CAR_POSITION.x, y: CAR_POSITION.y, z: CAR_POSITION.z })
+  .toArray() as [number, number, number];
+
+function HeroKeyLight({ high }: { high: boolean }) {
+  const light = useRef<DirectionalLight>(null);
+  const target = useMemo(() => {
+    const o = new Object3D();
+    o.position.set(CAR_POSITION.x, CAR_POSITION.y, CAR_POSITION.z);
+    return o;
+  }, []);
+
+  useFrame(() => {
+    if (light.current) light.current.castShadow = high && qualityRuntime.shadow;
+  });
+
+  return (
+    <>
+      <primitive object={target} />
+      <directionalLight
+        ref={light}
+        position={KEY_POSITION}
+        target={target}
+        intensity={LIGHT.key}
+        color={palette.amber}
+        castShadow={high}
+        shadow-mapSize={[512, 512]}
+        shadow-camera-left={-3.5}
+        shadow-camera-right={3.5}
+        shadow-camera-top={3.5}
+        shadow-camera-bottom={-3.5}
+        shadow-camera-near={85}
+        shadow-camera-far={115}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.02}
+      />
+    </>
+  );
+}
 
 /** When the scene first counted as ready (the frame's clock), for the grace behind the start menu. */
 let readyAt = Number.NaN;
@@ -129,7 +168,7 @@ const HeroWorld = memo(function HeroWorld({
           sky/ground fill. Key against fill stays above 3:1. */}
       <SkyEnvironment tier={tier} intensity={LIGHT.environment} />
       <hemisphereLight args={[palette.pink, palette.ink, LIGHT.hemisphere]} />
-      <directionalLight position={KEY_POSITION} intensity={LIGHT.key} color={palette.amber} />
+      <HeroKeyLight high={high} />
 
       <DevHandle />
       <LoadReporter animate={animate} />
@@ -208,6 +247,8 @@ export function HeroScene({ tier, reducedMotion, billboards, onCreated }: Props)
         // Read by the ToneMapping effect; the materials themselves stay
         // linear (flat) so bloom sees real HDR values.
         state.gl.toneMappingExposure = LIGHT.exposure;
+        state.gl.shadowMap.enabled = tier === "high";
+        if (tier === "high") state.gl.shadowMap.type = PCFShadowMap;
         // Production skips reading each program's logs back on its first use (a wait on the driver each).
         state.gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
         // The visit's level starts from this GPU, unless the night's renderer came first.

@@ -34,6 +34,7 @@ describe("LEVELS", () => {
       expect(next.cloudOctaves).toBeLessThanOrEqual(prev.cloudOctaves);
       if (!prev.depthOfField) expect(next.depthOfField).toBe(false);
       if (!prev.mirror) expect(next.mirror).toBe(false);
+      if (!prev.shadow) expect(next.shadow).toBe(false);
       if (!prev.cloudShadow) expect(next.cloudShadow).toBe(false);
     }
   });
@@ -49,6 +50,7 @@ describe("LEVELS", () => {
       dprFloor: 1,
       depthOfField: true,
       mirror: true,
+      shadow: true,
       cloudOctaves: 5,
       cloudShadow: true,
     });
@@ -257,6 +259,7 @@ describe("settingsFor", () => {
       const low = settingsFor("low", i);
       expect(low.depthOfField).toBe(false);
       expect(low.mirror).toBe(false);
+      expect(low.shadow).toBe(false);
       expect(low.cloudShadow).toBe(false);
       expect(low.cloudOctaves).toBe(Math.min(level.cloudOctaves, TIER_MAX.low.cloudOctaves));
       expect(low.budgetPx).toBe(level.budgetPx);

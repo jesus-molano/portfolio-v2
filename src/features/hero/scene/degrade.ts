@@ -29,6 +29,8 @@ export type Level = {
   depthOfField: boolean;
   /** Planar wet-road reflection pass (high tier only; false on low tier and lower levels). */
   mirror: boolean;
+  /** Hero car/driver PCF shadow map (high tier only; false on low tier and lower levels). */
+  shadow: boolean;
   /** The sky's fbm octaves (shaders/sky.ts, under the tier's compiled maximum). */
   cloudOctaves: number;
   /** The cumulus bank's second sample toward the sun. */
@@ -39,26 +41,26 @@ export const LEVELS: readonly Level[] = [
   // Today's look, every screen at its own ratio up to 1.5 and no budget: a budget here drew a 5K display,
   // a MacBook or a 4K one at 200 % below its ratio for the whole visit, on a GPU that never dropped a
   // frame. The cap is the first step, for a GPU that does.
-  { budgetPx: Number.POSITIVE_INFINITY, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, cloudOctaves: 5, cloudShadow: true },
-  { budgetPx: 2.6e6, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, cloudOctaves: 5, cloudShadow: true },
-  { budgetPx: 2.6e6, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, cloudOctaves: 4, cloudShadow: false },
-  { budgetPx: 2.07e6, dprCeil: 1.25, dprFloor: 1, depthOfField: true, mirror: false, cloudOctaves: 4, cloudShadow: false },
-  { budgetPx: 2.07e6, dprCeil: 1.25, dprFloor: 1, depthOfField: false, mirror: false, cloudOctaves: 4, cloudShadow: false },
+  { budgetPx: Number.POSITIVE_INFINITY, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, shadow: true, cloudOctaves: 5, cloudShadow: true },
+  { budgetPx: 2.6e6, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, shadow: true, cloudOctaves: 5, cloudShadow: true },
+  { budgetPx: 2.6e6, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, shadow: true, cloudOctaves: 4, cloudShadow: false },
+  { budgetPx: 2.07e6, dprCeil: 1.25, dprFloor: 1, depthOfField: true, mirror: false, shadow: false, cloudOctaves: 4, cloudShadow: false },
+  { budgetPx: 2.07e6, dprCeil: 1.25, dprFloor: 1, depthOfField: false, mirror: false, shadow: false, cloudOctaves: 4, cloudShadow: false },
   // The last resort: fewer pixels than the screen's own, the picture a little softer.
-  { budgetPx: 1.8e6, dprCeil: 1, dprFloor: 0.85, depthOfField: false, mirror: false, cloudOctaves: 3, cloudShadow: false },
-  { budgetPx: 1.4e6, dprCeil: 1, dprFloor: 0.7, depthOfField: false, mirror: false, cloudOctaves: 3, cloudShadow: false },
+  { budgetPx: 1.8e6, dprCeil: 1, dprFloor: 0.85, depthOfField: false, mirror: false, shadow: false, cloudOctaves: 3, cloudShadow: false },
+  { budgetPx: 1.4e6, dprCeil: 1, dprFloor: 0.7, depthOfField: false, mirror: false, shadow: false, cloudOctaves: 3, cloudShadow: false },
 ];
 
 export const LAST_LEVEL = LEVELS.length - 1;
 
 /**
  * The most each tier draws: the low tier has no depth of field, no planar
- * mirror and lighter clouds, compiled into its shaders (skyUniforms.ts reads
- * these), so its ladder only ever trims its pixels.
+ * mirror, no shadows and lighter clouds, compiled into its shaders
+ * (skyUniforms.ts reads these), so its ladder only ever trims its pixels.
  */
 export const TIER_MAX = {
-  high: { depthOfField: true, mirror: true, cloudOctaves: 5, cloudShadow: true },
-  low: { depthOfField: false, mirror: false, cloudOctaves: 3, cloudShadow: false },
+  high: { depthOfField: true, mirror: true, shadow: true, cloudOctaves: 5, cloudShadow: true },
+  low: { depthOfField: false, mirror: false, shadow: false, cloudOctaves: 3, cloudShadow: false },
 } as const;
 
 /**
@@ -247,6 +249,7 @@ export function settingsFor(tier: QualityTier, level: number): Settings {
     dprFloor: l.dprFloor,
     depthOfField: l.depthOfField && max.depthOfField,
     mirror: l.mirror && max.mirror,
+    shadow: l.shadow && max.shadow,
     cloudOctaves: Math.min(l.cloudOctaves, max.cloudOctaves),
     cloudShadow: l.cloudShadow && max.cloudShadow,
   };
@@ -312,6 +315,7 @@ export function drawsAlike(screen: Screen, a: number, b: number): boolean {
   return (
     x.depthOfField === y.depthOfField &&
     x.mirror === y.mirror &&
+    x.shadow === y.shadow &&
     x.cloudOctaves === y.cloudOctaves &&
     x.cloudShadow === y.cloudShadow &&
     ratioOn(screen, a) === ratioOn(screen, b)
