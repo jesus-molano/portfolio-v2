@@ -148,7 +148,7 @@ const HeroWorld = memo(function HeroWorld({
       </SceneErrorBoundary>
       <Water tier={tier} animate={animate} />
       <Shore animate={animate} />
-      <Road animate={animate} />
+      <Road animate={animate} tier={tier} />
       <Props animate={animate} tier={tier} />
       {/* One boundary per model group: the hero car never waits for the
           traffic, and a missing GLB hides only its own part. */}

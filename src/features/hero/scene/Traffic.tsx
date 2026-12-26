@@ -22,6 +22,7 @@ import { palette } from "@/design/tokens";
 import { softDiscFragmentShader, softDiscInstancedVertexShader } from "../shaders/softDisc";
 import { drive, streamFade, wrapZ } from "./drive";
 import { TRAFFIC_URLS } from "./modelUrls";
+import { registerNoMirror } from "./planarMirror";
 import { makeTraffic, restingY } from "./trafficLayout";
 import { world } from "./world";
 
@@ -86,6 +87,7 @@ export function Traffic({ animate, perLane = 3 }: Props) {
   const shadows = useRef<InstancedMesh>(null);
   const shadowGeometry = useMemo(() => new PlaneGeometry(1, 1), []);
   useEffect(() => () => shadowGeometry.dispose(), [shadowGeometry]);
+  useEffect(() => (shadows.current ? registerNoMirror(shadows.current) : undefined), []);
   const shadowUniforms = useMemo(
     () => ({ uColor: { value: new Color(palette.night) }, uOpacity: { value: 0.62 } }),
     [],

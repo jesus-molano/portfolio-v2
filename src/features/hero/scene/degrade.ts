@@ -27,6 +27,8 @@ export type Level = {
   /** Lowest pixel ratio the budget may take it to: under 1 the picture is drawn below the screen's resolution. */
   dprFloor: number;
   depthOfField: boolean;
+  /** Planar wet-road reflection pass (high tier only; false on low tier and lower levels). */
+  mirror: boolean;
   /** The sky's fbm octaves (shaders/sky.ts, under the tier's compiled maximum). */
   cloudOctaves: number;
   /** The cumulus bank's second sample toward the sun. */
@@ -37,26 +39,26 @@ export const LEVELS: readonly Level[] = [
   // Today's look, every screen at its own ratio up to 1.5 and no budget: a budget here drew a 5K display,
   // a MacBook or a 4K one at 200 % below its ratio for the whole visit, on a GPU that never dropped a
   // frame. The cap is the first step, for a GPU that does.
-  { budgetPx: Number.POSITIVE_INFINITY, dprCeil: 1.5, dprFloor: 1, depthOfField: true, cloudOctaves: 5, cloudShadow: true },
-  { budgetPx: 2.6e6, dprCeil: 1.5, dprFloor: 1, depthOfField: true, cloudOctaves: 5, cloudShadow: true },
-  { budgetPx: 2.6e6, dprCeil: 1.5, dprFloor: 1, depthOfField: true, cloudOctaves: 4, cloudShadow: false },
-  { budgetPx: 2.07e6, dprCeil: 1.25, dprFloor: 1, depthOfField: true, cloudOctaves: 4, cloudShadow: false },
-  { budgetPx: 2.07e6, dprCeil: 1.25, dprFloor: 1, depthOfField: false, cloudOctaves: 4, cloudShadow: false },
+  { budgetPx: Number.POSITIVE_INFINITY, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, cloudOctaves: 5, cloudShadow: true },
+  { budgetPx: 2.6e6, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, cloudOctaves: 5, cloudShadow: true },
+  { budgetPx: 2.6e6, dprCeil: 1.5, dprFloor: 1, depthOfField: true, mirror: true, cloudOctaves: 4, cloudShadow: false },
+  { budgetPx: 2.07e6, dprCeil: 1.25, dprFloor: 1, depthOfField: true, mirror: false, cloudOctaves: 4, cloudShadow: false },
+  { budgetPx: 2.07e6, dprCeil: 1.25, dprFloor: 1, depthOfField: false, mirror: false, cloudOctaves: 4, cloudShadow: false },
   // The last resort: fewer pixels than the screen's own, the picture a little softer.
-  { budgetPx: 1.8e6, dprCeil: 1, dprFloor: 0.85, depthOfField: false, cloudOctaves: 3, cloudShadow: false },
-  { budgetPx: 1.4e6, dprCeil: 1, dprFloor: 0.7, depthOfField: false, cloudOctaves: 3, cloudShadow: false },
+  { budgetPx: 1.8e6, dprCeil: 1, dprFloor: 0.85, depthOfField: false, mirror: false, cloudOctaves: 3, cloudShadow: false },
+  { budgetPx: 1.4e6, dprCeil: 1, dprFloor: 0.7, depthOfField: false, mirror: false, cloudOctaves: 3, cloudShadow: false },
 ];
 
 export const LAST_LEVEL = LEVELS.length - 1;
 
 /**
- * The most each tier draws: the low tier has no depth of field and lighter
- * clouds, compiled into its shaders (skyUniforms.ts reads these), so its
- * ladder only ever trims its pixels.
+ * The most each tier draws: the low tier has no depth of field, no planar
+ * mirror and lighter clouds, compiled into its shaders (skyUniforms.ts reads
+ * these), so its ladder only ever trims its pixels.
  */
 export const TIER_MAX = {
-  high: { depthOfField: true, cloudOctaves: 5, cloudShadow: true },
-  low: { depthOfField: false, cloudOctaves: 3, cloudShadow: false },
+  high: { depthOfField: true, mirror: true, cloudOctaves: 5, cloudShadow: true },
+  low: { depthOfField: false, mirror: false, cloudOctaves: 3, cloudShadow: false },
 } as const;
 
 /**
@@ -244,6 +246,7 @@ export function settingsFor(tier: QualityTier, level: number): Settings {
     dprCeil: l.dprCeil,
     dprFloor: l.dprFloor,
     depthOfField: l.depthOfField && max.depthOfField,
+    mirror: l.mirror && max.mirror,
     cloudOctaves: Math.min(l.cloudOctaves, max.cloudOctaves),
     cloudShadow: l.cloudShadow && max.cloudShadow,
   };
@@ -308,6 +311,7 @@ export function drawsAlike(screen: Screen, a: number, b: number): boolean {
   const y = settingsFor(screen.tier, b);
   return (
     x.depthOfField === y.depthOfField &&
+    x.mirror === y.mirror &&
     x.cloudOctaves === y.cloudOctaves &&
     x.cloudShadow === y.cloudShadow &&
     ratioOn(screen, a) === ratioOn(screen, b)

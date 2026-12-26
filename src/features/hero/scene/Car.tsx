@@ -24,6 +24,7 @@ import { CAR_MODEL, WHEEL_RADIUS } from "./carModel";
 import { CAR_POSITION, drive } from "./drive";
 import { Driver } from "./Driver";
 import { CAR_URL } from "./modelUrls";
+import { registerNoMirror } from "./planarMirror";
 import { blurAmount, radialAverage, rimUvCircle, type UvCircle, wheelAngularSpeed } from "./wheelBlur";
 
 type Props = { animate: boolean; tier: QualityTier };
@@ -325,7 +326,9 @@ const SPEED_SMOOTHING = 0.25;
 export function Car({ animate, tier }: Props) {
   const { scene } = useGLTF(CAR_URL);
   const ride = useRef<Group>(null);
+  const contactShadow = useRef<Mesh>(null);
   const parts = useRef<{ wheels: Object3D[]; body?: Object3D; rim?: RimUniforms }>({ wheels: [] });
+  useEffect(() => (contactShadow.current ? registerNoMirror(contactShadow.current) : undefined), []);
   const shadowUniforms = useMemo(
     () => ({ uColor: { value: new Color(palette.night) }, uOpacity: { value: 0.7 } }),
     [],
@@ -380,7 +383,7 @@ export function Car({ animate, tier }: Props) {
         <Driver animate={animate} tier={tier} />
       </group>
       {/* Soft contact shadow (radial, no hard rectangle), just above the asphalt. */}
-      <mesh rotation-x={-Math.PI / 2} position-y={0.015} renderOrder={2}>
+      <mesh ref={contactShadow} rotation-x={-Math.PI / 2} position-y={0.015} renderOrder={2}>
         <planeGeometry args={[3.0, 6.0]} />
         <shaderMaterial
           uniforms={shadowUniforms}

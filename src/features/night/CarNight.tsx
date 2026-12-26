@@ -3,11 +3,12 @@
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { AdditiveBlending, Color, type Group, type Object3D, Quaternion, UniformsLib, UniformsUtils, Vector3 } from "three";
+import { AdditiveBlending, Color, type Group, type Mesh, type Object3D, Quaternion, UniformsLib, UniformsUtils, Vector3 } from "three";
 import { palette } from "@/design/tokens";
 import { prepareCar } from "@/features/hero/scene/Car";
 import { CAR_MODEL, WHEEL_RADIUS } from "@/features/hero/scene/carModel";
 import { CAR_URL } from "@/features/hero/scene/modelUrls";
+import { registerNoMirror } from "@/features/hero/scene/planarMirror";
 import { softDiscFragmentShader, softDiscVertexShader } from "@/features/hero/shaders/softDisc";
 import type { QualityTier } from "@/features/hero/useQualityTier";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -83,6 +84,8 @@ export function CarNight({ tier = "high" }: { tier?: QualityTier }) {
   const group = useRef<Group>(null);
   const body = useRef<Group>(null);
   const glows = useRef<GlowHandle | null>(null);
+  const contactShadow = useRef<Mesh>(null);
+  useEffect(() => (contactShadow.current ? registerNoMirror(contactShadow.current) : undefined), []);
   const shadowUniforms = useMemo(
     () => ({ uColor: { value: new Color(palette.night) }, uOpacity: { value: 0.78 } }),
     [],
@@ -178,7 +181,7 @@ export function CarNight({ tier = "high" }: { tier?: QualityTier }) {
         ))}
       </group>
       {/* Contact shadow kept outside `body` so it stays flat on the wet street while the body pitches. */}
-      <mesh rotation-x={-Math.PI / 2} position-y={0.015} renderOrder={2}>
+      <mesh ref={contactShadow} rotation-x={-Math.PI / 2} position-y={0.015} renderOrder={2}>
         <planeGeometry args={[6.0, 3.0]} />
         <shaderMaterial
           uniforms={shadowUniforms}

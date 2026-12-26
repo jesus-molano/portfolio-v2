@@ -42,6 +42,7 @@ const screens = new Set<Screen>();
 export const qualityRuntime = {
   level: INITIAL.level,
   depthOfField: LEVELS[INITIAL.level].depthOfField,
+  mirror: LEVELS[INITIAL.level].mirror,
   cloudOctaves: LEVELS[INITIAL.level].cloudOctaves,
   cloudShadow: LEVELS[INITIAL.level].cloudShadow,
   halfRate: INITIAL.halfRate,
@@ -55,6 +56,7 @@ function mirror() {
   const level = LEVELS[state.level];
   qualityRuntime.level = state.level;
   qualityRuntime.depthOfField = level.depthOfField;
+  qualityRuntime.mirror = level.mirror;
   qualityRuntime.cloudOctaves = level.cloudOctaves;
   qualityRuntime.cloudShadow = level.cloudShadow;
   qualityRuntime.halfRate = state.halfRate;

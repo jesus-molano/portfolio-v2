@@ -40,6 +40,7 @@ describe("qualityStore", () => {
     expect(getQuality()).toBe(getServerQuality());
     expect(getQuality().level).toBe(0);
     expect(qualityRuntime.depthOfField).toBe(true);
+    expect(qualityRuntime.mirror).toBe(true);
     expect(qualityRuntime.cloudOctaves).toBe(LEVELS[0].cloudOctaves);
   });
 
@@ -50,6 +51,7 @@ describe("qualityStore", () => {
     expect(getQuality().level).toBe(4);
     expect(qualityRuntime.level).toBe(4);
     expect(qualityRuntime.depthOfField).toBe(LEVELS[4].depthOfField);
+    expect(qualityRuntime.mirror).toBe(false);
     expect(qualityRuntime.cloudShadow).toBe(false);
     // The night's renderer, later: the visit keeps what the hero's started.
     seedFromRenderer(renderer(RTX));
