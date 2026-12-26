@@ -1,13 +1,16 @@
 import { skyGradientChunk } from "./sky";
 
 export const roadVertexShader = /* glsl */ `
+  uniform mat4 uMirrorMatrix;
   varying vec2 vUv;
   varying vec3 vWorld;
+  varying vec4 vMirrorCoord;
   varying float vFogDepth;
   void main() {
     vUv = uv;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
+    vMirrorCoord = uMirrorMatrix * world;
     vec4 mvPosition = viewMatrix * world;
     vFogDepth = -mvPosition.z;
     gl_Position = projectionMatrix * mvPosition;
@@ -51,11 +54,14 @@ export const roadFragmentShader = /* glsl */ `
   uniform vec3 uTailLeft;
   uniform vec3 uTailRight;
   uniform float uReflection;
+  uniform sampler2D uMirrorMap;
+  uniform float uMirrorMix;
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
   varying vec2 vUv;
   varying vec3 vWorld;
+  varying vec4 vMirrorCoord;
   varying float vFogDepth;
   ${skyGradientChunk}
 
@@ -171,6 +177,28 @@ export const roadFragmentShader = /* glsl */ `
     blurred = blurredLength > 1e-4 ? blurred / blurredLength : vec3(0.0, 1.0, 0.0);
     vec3 toSun = towards(vWorld, uSunPosition);
     vec3 sky = skyGradient(blurred, toSun);
+    vec3 envColor = sky * uReflection;
+    float mirrorWeight = 0.0;
+    // Dynamic uniform gate: mobile / lower levels skip every mirror fetch.
+    if (uMirrorMix > 0.001 && vMirrorCoord.w > 0.001) {
+      vec2 mUv = vMirrorCoord.xy / max(vMirrorCoord.w, 1e-4);
+      float inX = step(0.0, mUv.x) * step(mUv.x, 1.0);
+      float inY = step(0.0, mUv.y) * step(mUv.y, 1.0);
+      float inMirror = inX * inY;
+      if (inMirror > 0.5) {
+        mUv.x += (puddles - 0.5) * (0.003 + rough * 0.012);
+        float spreadY = 0.004 + rough * 0.024;
+        vec2 uvC = clamp(mUv, vec2(0.002), vec2(0.998));
+        vec2 uvU = clamp(mUv + vec2(0.0, spreadY), vec2(0.002), vec2(0.998));
+        vec2 uvD = clamp(mUv - vec2(0.0, spreadY), vec2(0.002), vec2(0.998));
+        vec3 sampled = texture2D(uMirrorMap, uvC).rgb * 0.5
+          + texture2D(uMirrorMap, uvU).rgb * 0.25
+          + texture2D(uMirrorMap, uvD).rgb * 0.25;
+        sampled = max(sampled, vec3(0.0));
+        mirrorWeight = uMirrorMix * (0.35 + 0.65 * gloss) * (1.0 - smoothstep(20.0, 220.0, eyeDistance));
+        envColor = mix(envColor, sampled, mirrorWeight);
+      }
+    }
 
     // Streaks: narrow on standing water, wider and dimmer on damp asphalt.
     vec3 glints = uSunGlint * streak(mirrored, toSun, 0.03 + rough * 0.06, 0.1 + rough * 0.25);
@@ -179,21 +207,27 @@ export const roadFragmentShader = /* glsl */ `
     float lampAlong = 0.06 + rough * 0.2;
     float lamps = lampStreak(vWorld, mirrored, away, -uLamp.x, uLampPhase.x, lampAcross, lampAlong)
       + lampStreak(vWorld, mirrored, away, uLamp.x, uLampPhase.y, lampAcross, lampAlong);
-    glints += uLampGlint * lamps;
+    // Attenuate analytical lamp/tail streaks where the real reflection already draws them.
+    float streakGain = mix(1.0, 0.45, mirrorWeight);
+    glints += uLampGlint * lamps * streakGain;
     // The tail lights shine backward only: nothing in front of them.
     float behind = smoothstep(uTailLeft.z, uTailLeft.z + 0.6, vWorld.z);
     float tailAcross = 0.012 + rough * 0.015;
     float tailAlong = 0.05 + rough * 0.15;
     float tails = streak(mirrored, towards(vWorld, uTailLeft), tailAcross, tailAlong)
       + streak(mirrored, towards(vWorld, uTailRight), tailAcross, tailAlong);
-    glints += uTailGlint * tails * behind;
+    glints += uTailGlint * tails * behind * streakGain;
     glints *= gloss * gloss * (0.25 + fresnel);
 
-    vec3 color = mix(base, sky * uReflection, fresnel) + glints;
+    vec3 color = mix(base, envColor, fresnel) + glints;
     // Paint is matte: no reflection on the lines.
     color = mix(color, paintColor, paint);
 
+    vec3 horiz = vec3(vWorld.x - cameraPosition.x, 0.03 * max(eyeDistance, 1.0), vWorld.z - cameraPosition.z);
+    float horizLen = length(horiz);
+    vec3 horizDir = horizLen > 1e-4 ? horiz / horizLen : vec3(0.0, 0.0, -1.0);
+    vec3 dirFog = mix(fogColor, skyGradient(horizDir, toSun), 0.45);
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-    gl_FragColor = vec4(mix(color, fogColor, fogFactor), 1.0);
+    gl_FragColor = vec4(mix(color, dirFog, fogFactor), 1.0);
   }
 `;

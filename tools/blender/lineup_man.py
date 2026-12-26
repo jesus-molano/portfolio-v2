@@ -139,7 +139,7 @@ COLLAR = dict(upscale=2, rows=0.1, redness=12 / 255, grow=3, white=0.6)
 # The jeans' crotch, relaxed after the pose (smooth_crotch): a ball between
 # the thigh joints, lowered and brought forward to the fly, full strength
 # within `core`, nothing past `radius` (metres, full size).
-CROTCH = dict(offset=(0.0, -0.06, -0.06), core=0.05, radius=0.12, factor=0.6, iterations=6)
+CROTCH = dict(offset=(0.0, -0.06, -0.06), core=0.05, radius=0.12, factor=0.65, iterations=8)
 
 SHOES = dict(
     top_z=0.1,                 # the foot's skin under this height (rest pose) is what the shoe wraps
@@ -154,14 +154,16 @@ SHOES = dict(
     crown_top=2.2,             # and top
     upper_points=14,
     sole_flare=1.05,           # the sole a little wider than the upper
+    foxing_bump=1.025,         # subtle rubber lip where the foxing meets the canvas upper
     band=0.027,                # height of the white sole band from the bottom
     outsole_h=0.004,           # the dark tread line under it
     upper="#1b1820",           # near-black canvas
     sole_colour="#ece7df",     # off-white rubber
     outsole="#3a3540",         # the thin tread line at the very bottom
+    eyelet="#3d4047",          # dark gunmetal eyelets at the ends of each lace bar
     # bar laces across the instep, in the sole's off-white: they make it a
     # trainer (without them the plain upper read as a slip-on clog)
-    laces=dict(count=5, start=0.47, end=0.74, half=0.62, radius=0.0023, lift=0.0024),
+    laces=dict(count=5, start=0.47, end=0.74, half=0.62, radius=0.0023, lift=0.0024, eyelet_r=0.0038, eyelet_t=0.0012),
 )
 
 
@@ -368,13 +370,16 @@ def shoe_material():
     nt = mat.node_tree
     b = nt.nodes["Principled BSDF"]
     attr = nt.nodes.new("ShaderNodeAttribute")
-    attr.attribute_name = "va_sole"     # 0 upper, 1 sole band, 2 outsole line
+    attr.attribute_name = "va_sole"     # 0 upper, 1 sole band, 2 outsole line, 3 eyelet metal
     lo = nt.nodes.new("ShaderNodeMapRange")
     lo.inputs["From Min"].default_value = 0.5
     lo.inputs["From Max"].default_value = 0.6
     hi = nt.nodes.new("ShaderNodeMapRange")
     hi.inputs["From Min"].default_value = 1.5
     hi.inputs["From Max"].default_value = 1.6
+    ey = nt.nodes.new("ShaderNodeMapRange")
+    ey.inputs["From Min"].default_value = 2.5
+    ey.inputs["From Max"].default_value = 2.6
     m1 = nt.nodes.new("ShaderNodeMix")
     m1.data_type = "RGBA"
     m1.inputs[6].default_value = (*srgb(SHOES["upper"]), 1)
@@ -382,18 +387,34 @@ def shoe_material():
     m2 = nt.nodes.new("ShaderNodeMix")
     m2.data_type = "RGBA"
     m2.inputs[7].default_value = (*srgb(SHOES["outsole"]), 1)
+    m3 = nt.nodes.new("ShaderNodeMix")
+    m3.data_type = "RGBA"
+    m3.inputs[7].default_value = (*srgb(SHOES["eyelet"]), 1)
     nt.links.new(attr.outputs["Fac"], lo.inputs["Value"])
     nt.links.new(attr.outputs["Fac"], hi.inputs["Value"])
+    nt.links.new(attr.outputs["Fac"], ey.inputs["Value"])
     nt.links.new(lo.outputs["Result"], m1.inputs[0])
     nt.links.new(m1.outputs[2], m2.inputs[6])
     nt.links.new(hi.outputs["Result"], m2.inputs[0])
-    nt.links.new(m2.outputs[2], b.inputs["Base Color"])
-    # canvas upper, rubber sole: rough, the sole a little less
+    nt.links.new(m2.outputs[2], m3.inputs[6])
+    nt.links.new(ey.outputs["Result"], m3.inputs[0])
+    nt.links.new(m3.outputs[2], b.inputs["Base Color"])
+    # canvas upper, rubber sole, gunmetal eyelets
     rough = nt.nodes.new("ShaderNodeMapRange")
     rough.inputs["To Min"].default_value = 0.78
     rough.inputs["To Max"].default_value = 0.55
     nt.links.new(lo.outputs["Result"], rough.inputs["Value"])
-    nt.links.new(rough.outputs["Result"], b.inputs["Roughness"])
+    rmix = nt.nodes.new("ShaderNodeMix")
+    rmix.data_type = "FLOAT"
+    rmix.inputs[3].default_value = 0.35
+    nt.links.new(ey.outputs["Result"], rmix.inputs[0])
+    nt.links.new(rough.outputs["Result"], rmix.inputs[2])
+    nt.links.new(rmix.outputs[0], b.inputs["Roughness"])
+    metal = nt.nodes.new("ShaderNodeMath")
+    metal.operation = "MULTIPLY"
+    metal.inputs[1].default_value = 0.85
+    nt.links.new(ey.outputs["Result"], metal.inputs[0])
+    nt.links.new(metal.outputs[0], b.inputs["Metallic"])
     b.inputs["Sheen Weight"].default_value = 0.3
     b.inputs["Sheen Roughness"].default_value = 0.5
     # a fine canvas weave in the bump
@@ -478,8 +499,9 @@ def make_trainer(body, side):
         flare = S["sole_flare"]
         up = max(top[i] - zb - S["band"], 0.004) * (height[i] / max(top[i] - zb, 1e-6))
         for (sx, sz), val in zip(section, value):
-            if val > 0:   # the sole: its own width (a little wider), its own height
-                x = cx[i] + hw[i] * flare * sx
+            if val > 0:   # the sole: its own width (a little wider), subtle foxing lip near the seam
+                lip = S["foxing_bump"] if sz >= S["band"] * 0.85 else 1.0
+                x = cx[i] + hw[i] * flare * lip * sx
                 z = zb + sz
             else:         # the upper: from the sole's top over the instep
                 x = cx[i] + hw[i] * sx
@@ -525,6 +547,59 @@ def make_trainer(body, side):
         for end in (0, len(line) - 1):
             ring = [base + end * sides + b for b in range(sides)]
             faces.append(tuple(ring if end else reversed(ring)))
+            # small metallic eyelet collar seated right where the lace enters the canvas
+            p_end = line[end]
+            n_out = p_end - mid
+            n_out = n_out / max(np.linalg.norm(n_out), 1e-9)
+            ref = np.array([0.0, 1.0, 0.0])
+            if abs(np.dot(n_out, ref)) > 0.9:
+                ref = np.array([1.0, 0.0, 0.0])
+            t1 = np.cross(n_out, ref)
+            t1 = t1 / max(np.linalg.norm(t1), 1e-9)
+            t2 = np.cross(n_out, t1)
+            ebase = len(verts)
+            maj, minor = 8, 5
+            er, et = L["eyelet_r"], L["eyelet_t"]
+            for a in range(maj):
+                phi = 2 * math.pi * a / maj
+                radial = math.cos(phi) * t1 + math.sin(phi) * t2
+                center = p_end - n_out * (L["lift"] * 0.35) + er * radial
+                for b in range(minor):
+                    psi = 2 * math.pi * b / minor
+                    verts.append(tuple(center + et * (math.cos(psi) * radial + math.sin(psi) * n_out)))
+                    vals.append(3.0)
+            for a in range(maj):
+                a1 = (a + 1) % maj
+                for b in range(minor):
+                    b1 = (b + 1) % minor
+                    faces.append((
+                        ebase + a * minor + b,
+                        ebase + a1 * minor + b,
+                        ebase + a1 * minor + b1,
+                        ebase + a * minor + b1,
+                    ))
+    # subtle raised canvas tongue flap emerging just behind the top lace bar
+    t_rows = np.linspace(max(0.28, L["start"] - 0.14), L["start"] + 0.04, 4)
+    t_angles = np.linspace(math.pi / 2 - L["half"] * 0.65, math.pi / 2 + L["half"] * 0.65, 7)
+    t_base = len(verts)
+    for r_idx, ut in enumerate(t_rows):
+        ii = int(np.argmin(np.abs(u - ut)))
+        up_t = max(top[ii] - zb - S["band"], 0.004) * (height[ii] / max(top[ii] - zb, 1e-6))
+        mid_t = np.array([cx[ii], ys[ii], zb + S["band"] + 0.001 + 0.45 * up_t])
+        lift_t = 0.0055 * (1.0 - 0.65 * (r_idx / (len(t_rows) - 1)))
+        for th in t_angles:
+            c, sn = math.cos(th), math.sin(th)
+            sx = math.copysign(abs(c) ** (2 / S["crown"]), c)
+            sz = abs(sn) ** (2 / S["crown_top"])
+            q = np.array([cx[ii] + hw[ii] * sx, ys[ii], zb + S["band"] + 0.001 + up_t * sz])
+            d = q - mid_t
+            verts.append(tuple(q + d / max(np.linalg.norm(d), 1e-9) * lift_t))
+            vals.append(0.0)
+    cols_t = len(t_angles)
+    for r_idx in range(len(t_rows) - 1):
+        for c_idx in range(cols_t - 1):
+            p0 = t_base + r_idx * cols_t + c_idx
+            faces.append((p0, p0 + 1, p0 + cols_t + 1, p0 + cols_t))
     me2 = bpy.data.meshes.new(f"Trainer.{side}")
     me2.from_pydata(verts, [], faces)
     # weld the end rings' mirrored points (no width there): each end closes on itself
@@ -736,11 +811,67 @@ def evaluated_points(objs):
     return out
 
 
+def style_jeans_weave(mat):
+    """Add diagonal denim twill bump and slightly tighter roughness strictly on the jeans UV island.
+
+    In the shared 1024x1024 casualsuit atlas, the striped cotton shirt occupies
+    top-down rows 0..448 (Blender UV v >= 0.56) and the jeans occupy rows
+    448..1024 (v < 0.56). Masking by UV v keeps the tee jersey untouched.
+    """
+    nt = mat.node_tree
+    b = portrait.principled(mat)
+    uv = nt.nodes.new("ShaderNodeUVMap")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    mask = nt.nodes.new("ShaderNodeMapRange")
+    mask.clamp = True
+    mask.inputs["From Min"].default_value = 0.54
+    mask.inputs["From Max"].default_value = 0.58
+    mask.inputs["To Min"].default_value = 1.0
+    mask.inputs["To Max"].default_value = 0.0
+    nt.links.new(uv.outputs["UV"], sep.inputs[0])
+    nt.links.new(sep.outputs["Y"], mask.inputs["Value"])
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    wave = nt.nodes.new("ShaderNodeTexWave")
+    wave.wave_type = "BANDS"
+    wave.bands_direction = "DIAGONAL"
+    wave.inputs["Scale"].default_value = 420.0
+    wave.inputs["Distortion"].default_value = 0.6
+    wave.inputs["Detail"].default_value = 2.0
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 1600.0
+    noise.inputs["Detail"].default_value = 2.0
+    mixh = nt.nodes.new("ShaderNodeMix")
+    mixh.data_type = "FLOAT"
+    mixh.inputs[0].default_value = 0.35
+    strength = nt.nodes.new("ShaderNodeMath")
+    strength.operation = "MULTIPLY"
+    strength.inputs[1].default_value = 0.12
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = 0.00035
+    nt.links.new(tc.outputs["Object"], wave.inputs["Vector"])
+    nt.links.new(tc.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(wave.outputs["Fac"], mixh.inputs[2])
+    nt.links.new(noise.outputs["Fac"], mixh.inputs[3])
+    nt.links.new(mask.outputs["Result"], strength.inputs[0])
+    nt.links.new(strength.outputs[0], bump.inputs["Strength"])
+    nt.links.new(mixh.outputs[0], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+
+    rmix = nt.nodes.new("ShaderNodeMix")
+    rmix.data_type = "FLOAT"
+    rmix.inputs[2].default_value = 0.90
+    rmix.inputs[3].default_value = 0.80
+    nt.links.new(mask.outputs["Result"], rmix.inputs[0])
+    nt.links.new(rmix.outputs[0], b.inputs["Roughness"])
+
+
 def build(log=log):
     rig, meshes, glasses = portrait.import_man()
     portrait.style_man(meshes)
     tee = next(o for o in meshes if o.name.endswith("casualsuit06"))
     clean_collar(next(n for n in tee.data.materials["Tee"].node_tree.nodes if n.bl_idname == "ShaderNodeTexImage"))
+    style_jeans_weave(tee.data.materials["Tee"])
     portrait.style_glasses(glasses)
     body = next(o for o in meshes if o.name == "Human")
     shoes = make_trainers(body)
@@ -766,7 +897,7 @@ def build(log=log):
     bpy.context.view_layer.update()
     pts = evaluated_points(objs)
     allp = np.concatenate(list(pts.values()))
-    # the skin's millimetre-scale looks shrink with him
+    # the skin's and jeans weave's millimetre-scale looks shrink with him
     for o in meshes:
         for mat in o.data.materials:
             if mat.name == "Skin":
@@ -776,6 +907,12 @@ def build(log=log):
                     if n.bl_idname == "ShaderNodeBump":
                         n.inputs["Distance"].default_value /= MINIATURE
                     if n.bl_idname == "ShaderNodeTexNoise":
+                        n.inputs["Scale"].default_value *= MINIATURE
+            elif mat.name == "Tee":
+                for n in mat.node_tree.nodes:
+                    if n.bl_idname == "ShaderNodeBump":
+                        n.inputs["Distance"].default_value /= MINIATURE
+                    if n.bl_idname in ("ShaderNodeTexNoise", "ShaderNodeTexWave"):
                         n.inputs["Scale"].default_value *= MINIATURE
     man = Man()
     man.rig, man.objects, man.glasses, man.shoes = rig, objs, glasses, shoes

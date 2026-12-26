@@ -3,7 +3,7 @@
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { Suspense, useLayoutEffect, useMemo } from "react";
-import { type Bone, Color, Euler, FrontSide, Mesh, type MeshStandardMaterial, Quaternion } from "three";
+import { type Bone, Color, Euler, FrontSide, Mesh, type MeshStandardMaterial, type Object3D, Quaternion } from "three";
 import { SceneErrorBoundary } from "../SceneErrorBoundary";
 import type { QualityTier } from "../useQualityTier";
 import { BONES, captureBindPose, DRIVER_SCALE, DRIVER_SEAT, poseDriver, type RestBone } from "./driverPose";
@@ -64,6 +64,37 @@ function styleEarring(material: MeshStandardMaterial) {
   material.needsUpdate = true;
 }
 
+/**
+ * Applies runtime material setup shared by the hero and night drivers:
+ * alpha-tested HairShell depth ordering, single-pass Brows/Lashes (avoids
+ * program churn across front/back passes), and the anodised earring.
+ */
+export function applyDriverMaterials(root: Object3D): void {
+  root.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    // The skinned bounds are the bind pose's; the posed arms leave them.
+    object.frustumCulled = false;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    let alphaFeature = false;
+    for (const material of materials as MeshStandardMaterial[]) {
+      if (material.name.startsWith("HairShell")) {
+        material.transparent = false;
+        material.depthWrite = true;
+        material.side = FrontSide;
+        alphaFeature = true;
+      }
+      if (material.name === "Brows" || material.name === "Lashes") {
+        material.depthWrite = false;
+        material.forceSinglePass = true;
+        alphaFeature = true;
+      }
+      if (material.name === "Earring") styleEarring(material);
+    }
+    object.castShadow = !alphaFeature;
+    object.receiveShadow = !alphaFeature;
+  });
+}
+
 /** The guy at the wheel: seated, right hand on the wheel, left arm on the door. */
 export function Driver({ animate, tier }: Props) {
   const { scene } = useGLTF(DRIVER_URL);
@@ -83,29 +114,7 @@ export function Driver({ animate, tier }: Props) {
   // Layout effect: the pose is in place before the first frame renders, also
   // with frameloop="demand" (reduced motion), which renders only once.
   useLayoutEffect(() => {
-    scene.traverse((object) => {
-      if (!(object instanceof Mesh)) return;
-      // The skinned bounds are the bind pose's; the posed arms leave them.
-      object.frustumCulled = false;
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      for (const material of materials as MeshStandardMaterial[]) {
-        // Hair and beard shells are alpha-tested layers: keep them out of the
-        // transparent sort and writing depth, so the layers stack cleanly.
-        if (material.name.startsWith("HairShell")) {
-          material.transparent = false;
-          material.depthWrite = true;
-          material.side = FrontSide;
-        }
-        // Brows and lashes blend over the skin without hiding each other. One pass: drawn
-        // double-sided and transparent, three split each into a back and a front pass, and flipped
-        // the material's side, and with it its program, twice a frame (the night's copies too).
-        if (material.name === "Brows" || material.name === "Lashes") {
-          material.depthWrite = false;
-          material.forceSinglePass = true;
-        }
-        if (material.name === "Earring") styleEarring(material);
-      }
-    });
+    applyDriverMaterials(scene);
     poseDriver(scene, bones, rest);
   }, [scene, bones, rest]);
 

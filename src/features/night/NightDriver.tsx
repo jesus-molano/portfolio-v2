@@ -2,10 +2,13 @@
 
 import { useGLTF } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
-import { type Bone, FrontSide, Group, Mesh, type MeshStandardMaterial, type Object3D } from "three";
+import { type Bone, Group, type Object3D } from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { applyDriverMaterials } from "@/features/hero/scene/Driver";
 import { captureBindPose, DRIVER_SCALE, DRIVER_SEAT, poseDriver, type RestBone } from "@/features/hero/scene/driverPose";
 import { DRIVER_URL, SUNGLASSES_URL } from "@/features/hero/scene/modelUrls";
+import { prepareSunglasses } from "@/features/hero/scene/Sunglasses";
+import type { QualityTier } from "@/features/hero/useQualityTier";
 import { adopt, cloneOwned } from "./cloneBare";
 
 /** The bind pose stored on the cached scene, shared with the hero's Driver. */
@@ -16,7 +19,7 @@ const REST_POSE_KEY = "vaBindPose";
  * so the hero keeps its own (a scene graph node has one parent). At night
  * he is a shape under the street light: short crop, beard and aviators.
  */
-export function NightDriver() {
+export function NightDriver({ tier = "high" }: { tier?: QualityTier }) {
   const { scene } = useGLTF(DRIVER_URL);
   const glasses = useGLTF(SUNGLASSES_URL).scene;
 
@@ -48,24 +51,27 @@ export function NightDriver() {
     seat.add(copy);
     poseDriver(copy, copyBones, rest);
     seat.remove(copy);
-    copy.traverse((object) => {
-      if (!(object instanceof Mesh)) return;
-      object.frustumCulled = false;
-      const materials = (Array.isArray(object.material) ? object.material : [object.material]) as MeshStandardMaterial[];
-      for (const material of materials) {
-        if (material.name.startsWith("HairShell")) {
-          material.transparent = false;
-          material.depthWrite = true;
-          material.side = FrontSide;
-        }
-      }
-    });
+    applyDriverMaterials(copy);
     const head = copy.getObjectByName("head");
     if (!head) return owned;
     const shades = cloneOwned(glasses);
+    // Prepare the cloned shades directly so deep links or LOAD GAME never render raw GLB lenses.
+    const prepared = prepareSunglasses(shades.object, tier);
+    const createdMaterials = new Set<object>();
+    prepared.glasses.traverse((node) => {
+      const m = (node as { material?: unknown }).material;
+      if (Array.isArray(m)) m.forEach((item) => item && createdMaterials.add(item));
+      else if (m) createdMaterials.add(m);
+    });
     head.add(shades.object);
-    return adopt(owned, shades);
-  }, [scene, glasses]);
+    return adopt(owned, {
+      object: shades.object,
+      dispose: () => {
+        createdMaterials.forEach((m) => (m as { dispose: () => void }).dispose());
+        shades.dispose();
+      },
+    });
+  }, [scene, glasses, tier]);
   useEffect(() => () => driver.dispose(), [driver]);
 
   return (

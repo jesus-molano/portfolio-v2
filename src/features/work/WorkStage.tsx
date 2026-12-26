@@ -704,26 +704,10 @@ export function WorkStage({ work, cues, pedal: pedalCopy, osd, locale, children 
         attr(stage, "data-input", scrollInput.source);
         attr(stage, "data-armed", night.armTarget > 0);
 
-        // The pedal: shown while she drives the city, her foot on the plate, the limiter in its glow.
-        if (driver && el.pedal) {
-          const ped = driver.pedal;
-          const lv = Math.round(ped.shown * 20) / 20;
-          if (lv !== drawnPedal.lv) {
-            drawnPedal.lv = lv;
-            set(el.pedal, "--lv", lv.toFixed(2));
-          }
-          const limited = active >= 0 && fill < 1;
-          attr(el.pedal, "data-vis", getSceneLoading().entered && inStage && p < endBeat.start + 0.002 ? "shown" : "hidden");
-          attr(el.pedal, "data-state", ped.down ? "down" : "idle");
-          attr(el.pedal, "data-down", ped.down);
-          attr(el.pedal, "data-lim", ped.down && limited);
-          attr(el.pedal, "data-knock", limited && now - scrollGate.pushedAt < KNOCK_MS);
-          attr(el.pedal, "data-turn", !ped.down && ((active >= 0 && fill >= 1 && idle >= READY_IDLE) || (between && k >= 0)));
-        }
-
-        // The dash, as in the hero: the pit limiter while a line is unread, ALL CLEAR as its wall
-        // opens, her throttle on the strip, the car's speed and what it does. Not on a phone.
-        if (el.dash) {
+        // The dash and pedal share limiter, feedback and dash state so phones (no dash) still see
+        // ALL CLEAR, floored, reverse and clean knock gating on the pedal button.
+        let dashFrame: ReturnType<typeof stepDash> | null = null;
+        if (el.dash || (driver && el.pedal)) {
           const unreadCard = active >= 0 && fill < 1;
           const limiterFrame = stepLimiter(dashState, {
             now,
@@ -749,7 +733,7 @@ export function WorkStage({ work, cues, pedal: pedalCopy, osd, locale, children 
           fbInput.unreadCard = unreadCard ? active : -1;
           fbInput.limited = unreadCard && !limiterFrame.clearing;
           stepFeedback(feedback, fbInput, realDt);
-          const dashFrame = stepDash(dashState, limiterFrame, {
+          dashFrame = stepDash(dashState, limiterFrame, {
             now,
             realDt,
             layout,
@@ -765,19 +749,41 @@ export function WorkStage({ work, cues, pedal: pedalCopy, osd, locale, children 
             stepAt: scrollInput.stepAt,
             pushedAt: scrollGate.pushedAt,
           });
-          dashPainter.paint(
-            dashFrame,
-            {
-              ring: Math.round(fill * 50) / 50,
-              speed: speedKmh(feedback.pace),
-              turn: feedback.mode === "waiting",
-              remind: null,
-              input: scrollInput.source,
-            },
-            layout === "phone",
-            attr,
-            set,
-          );
+          if (el.dash) {
+            dashPainter.paint(
+              dashFrame,
+              {
+                ring: Math.round(fill * 50) / 50,
+                speed: speedKmh(feedback.pace),
+                turn: feedback.mode === "waiting",
+                remind: null,
+                input: scrollInput.source,
+              },
+              layout === "phone",
+              attr,
+              set,
+            );
+          }
+        }
+
+        // The pedal: shown while she drives the city, her foot on the plate, synced to the dash states.
+        if (driver && el.pedal) {
+          const ped = driver.pedal;
+          const lv = Math.round(ped.shown * 20) / 20;
+          if (lv !== drawnPedal.lv) {
+            drawnPedal.lv = lv;
+            set(el.pedal, "--lv", lv.toFixed(2));
+          }
+          const limActive = dashFrame ? dashFrame.lim !== "off" : active >= 0 && fill < 1;
+          const pedalFloored = ped.down && dashFrame?.show === "floored";
+          attr(el.pedal, "data-vis", getSceneLoading().entered && inStage && p < endBeat.start + 0.002 ? "shown" : "hidden");
+          attr(el.pedal, "data-state", pedalFloored ? "floored" : ped.down ? "down" : "idle");
+          attr(el.pedal, "data-down", ped.down);
+          attr(el.pedal, "data-lim", ped.down && limActive);
+          attr(el.pedal, "data-knock", limActive && now - scrollGate.pushedAt < KNOCK_MS);
+          attr(el.pedal, "data-clear", ped.down && dashFrame?.show === "clear");
+          attr(el.pedal, "data-reverse", dashFrame?.show === "reverse");
+          attr(el.pedal, "data-turn", !ped.down && ((active >= 0 && fill >= 1 && idle >= READY_IDLE) || (between && k >= 0)));
         }
 
         // A press riding a drive: the page follows the frontier as the drive plays, up to the next line.

@@ -81,22 +81,24 @@
   font-weight: 600;
 }
 
-.control:hover {
-  border-color: var(--va-color-cyan);
-  color: var(--va-color-cyan);
-}
+@media (hover: hover) {
+  .control:hover {
+    border-color: var(--va-color-cyan);
+    color: var(--va-color-cyan);
+  }
 
-.solid:hover {
-  border-color: var(--va-color-cream);
-  background: var(--va-color-cream);
-  color: var(--va-color-night);
-}
+  .solid:hover {
+    border-color: var(--va-color-cream);
+    background: var(--va-color-cream);
+    color: var(--va-color-night);
+  }
 
-.primary:hover {
-  color: var(--va-color-text);
-  box-shadow:
-    0 0 32px color-mix(in srgb, var(--va-color-cyan) 35%, transparent),
-    inset 0 0 14px color-mix(in srgb, var(--va-color-cyan) 20%, transparent);
+  .primary:hover {
+    color: var(--va-color-text);
+    box-shadow:
+      0 0 32px color-mix(in srgb, var(--va-color-cyan) 35%, transparent),
+      inset 0 0 14px color-mix(in srgb, var(--va-color-cyan) 20%, transparent);
+  }
 }
 
 .control:focus-visible,
@@ -114,8 +116,10 @@
   border-color: var(--va-color-pink);
 }
 
-.control[aria-pressed]:hover {
-  color: var(--va-color-cyan);
+@media (hover: hover) {
+  .control[aria-pressed]:hover {
+    color: var(--va-color-cyan);
+  }
 }
 
 /* Segmented switch: one pill, the current option filled. */
@@ -155,8 +159,10 @@
   inset: -7px 0;
 }
 
-a.segment:hover {
-  color: var(--va-color-cyan);
+@media (hover: hover) {
+  a.segment:hover {
+    color: var(--va-color-cyan);
+  }
 }
 
 .segment[aria-current="true"] {

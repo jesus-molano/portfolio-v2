@@ -637,9 +637,11 @@ also exists as real DOM for keyboard and screen-reader users.
     > /tmp/driver.build.glb`, then run `python
     tools/blender/refine_driver_hair.py /tmp/driver.build.glb
     tools/models/source/makehuman-driver/driver.glb` (the driver's source,
-    which the Blender scripts read) and `node tools/models/compress.mjs`
-    (the page's copy, `public/models/makehuman-driver/driver.glb`); both
-    are deterministic. In
+    which the Blender scripts read), then `python3
+    tools/blender/clean_driver_tee.py` (strips residual MakeHuman logos and
+    the maroon neck rib) and `node tools/models/compress.mjs` (the page's
+    copy, `public/models/makehuman-driver/driver.glb`); all are
+    deterministic. In
     Cycles check renders raise `cycles.transparent_max_bounces` (twelve
     stacked layers; the default 8 draws black bands). It is posed with
     two-bone IK at load time
@@ -666,6 +668,19 @@ also exists as real DOM for keyboard and screen-reader users.
     a hot sun disc into `scene.environment`, so every standard material
     reflects this sky. A warm key comes from the sun direction; sunlit faces
     get about five times the light of shaded ones (keep it above 3:1).
+    On the `high` tier, `HeroScene.tsx` enables `PCFShadowMap` and a
+    `512×512` key directional shadow around the car and driver (excluding
+    glass and alpha-tested hair/brows/lashes; gated by
+    `qualityRuntime.shadow`), `Road.tsx` and `Street.tsx` run
+    quality-gated half-float planar wet reflections (`planarMirror.ts`,
+    `qualityRuntime.mirror`; `low` tier keeps a 1×1 black placeholder and
+    no shadow map), `palm.ts` adds backlit rim translucency, and hero
+    shaders (`road`, `water`, `silhouette`, `sand`, `palm`) tint horizon
+    fog amber toward the sun and lavender away. In the night city,
+    `NightScene.tsx` pre-bakes 5 per-stop PMREM environments on `high`
+    tier (1 shared on `low` tier) inside `useLayoutEffect` with clean
+    disposal, and `wetRoad.ts` renders 7 stop lights plus dual rear
+    taillight/brake streaks.
   - Post-processing (`Effects.tsx`) on both tiers: SMAA, bloom on the HDR
     frame, Khronos neutral tone mapping (exposure is
     `gl.toneMappingExposure`), a slight vignette, then one last pass with
@@ -2022,7 +2037,7 @@ also exists as real DOM for keyboard and screen-reader users.
     order: La Reina / The Queen, Kira; El Gordo / Fats, Tom; Satanás /
     Satan, Dante; El Enano / Shorty, Odin), then THANKS FOR DRIVING BY and the GitHub
     and LinkedIn tickets (`#contact`, `rel="me"`, never the email), then
-    the fine print: PROPS AND SETS (the CC BY 3.0 car, the CC0 traffic and
+    the fine print: PROPS AND SETS (the CC0 traffic and
     body, the cats' Apache-2.0 base as a modified version, the map's
     public-domain relief), every radio track in its author's format, the
     typefaces, HIS TOOLKIT and BUILT WITH (no name in both: what this site is
@@ -2162,11 +2177,13 @@ also exists as real DOM for keyboard and screen-reader users.
 - `tools/blender` — headless Blender scripts that build the GLB files from
   the original downloads (`blender -b -P <script> -- <input> <output>`;
   set `XDG_CONFIG_HOME` to a temporary directory in the sandbox): the
-  convertible and the aviators straight into `public/models`, the driver
-  (`refine_driver_hair.py`'s output) and the traffic cars
-  (`convert_cars.py`'s) into `tools/models/source`, which
-  `tools/models/compress.mjs` compresses into `public/models`. The Blender
-  scripts read those sources, never the compressed copies: Blender cannot
+  aviators straight into `public/models`; the original GT convertible
+  (`build_convertible.py`), the driver (`refine_driver_hair.py` followed
+  by `clean_driver_tee.py`), and the traffic cars (`convert_cars.py`) into
+  `tools/models/source`, which `tools/models/compress.mjs` compresses into
+  `public/models` (`vice-convertible` uses per-mesh quantization so wheel
+  axle pivots stay centered at `(0, 0)`). The Blender scripts read those
+  sources, never the compressed copies: Blender cannot
   read them, and only the source has the driver's skin at 2048 px (the
   STATS portrait and the line-up render it). `build_driver_mpfb.py` needs the
   MPFB 2 extension and the MakeHuman system assets installed in that
@@ -2216,25 +2233,27 @@ material the code looks up keeps its name, the brows' and lashes'
 triangles keep their order (blended, drawn as they come), and the
 driver's meshes keep their one skin (the box's scale and offset go into
 its inverse bind matrices; a box per mesh gave each mesh a skin and the
-hero eight skeletons). The convertible and the aviators ship as Blender
-wrote them: `Car.tsx` reads the convertible's raw float arrays
-(`rimUvCircle`), and the aviators are 54 KB. Never edit a compressed GLB:
+hero eight skeletons). The aviators (54 KB) ship as Blender wrote them;
+the convertible ships meshopt-compressed (`166.9 KB`, per-mesh
+quantization in `compress.mjs`), and `Car.tsx` reads `rimUvCircle` via
+`BufferAttribute` accessors so quantized attributes work identically.
+Never edit a compressed GLB:
 change its source and rerun the compressor. Every model's address ends in
 the start of its file's SHA-256 (`?v=`, `scene/modelUrls.ts`): the browser
 keeps `/models` a year without asking, so a rebuilt model (any of them, the
 convertible and the aviators too) needs its new version, which
 `modelUrls.test.ts` prints.
 
-- `poly-convertible` — "Convertible" by Poly by Google, CC BY 3.0. The
-  licence requires the visible credit in the end credits; keep it.
-  `tools/blender/refine_convertible.py` (runs on the GLB) paints the badges
-  out, splits Paint / Glass / Trim / Rim / Tyre materials, smooths the
-  bodywork and writes a paint mask into the atlas alpha; `Car.tsx` tints
-  only the masked paint. The end credits' dawn plates show a render of
-  it (`render_finale_car.py`), dressed the same way. Blender is also
-  available as `pip install bpy==4.5.4` in a Python 3.11 venv (no
-  download.blender.org needed); never name a script `inspect.py` (it
-  shadows the module bpy imports).
+- `vice-convertible` — original brand-free GT roadster built by
+  `tools/blender/build_convertible.py` (five nodes, five materials: Paint,
+  Glass, Trim, Rim, Tyre; no third-party credit required). The end
+  credits' dawn plates show a render of it (`render_finale_car.py`).
+  Blender 5.3.1 runs the new/rebuilt scripts (`clean_driver_tee.py`,
+  `build_convertible.py`, `render_interlude.py --cats jesus`, which skips
+  fetching the cat base when rendering `jesus` alone). Blender 4.5.4
+  (`pip install bpy==4.5.4` in a Python 3.11 venv) remains documented for
+  historical cat scripts; never name a script `inspect.py` (it shadows
+  the module bpy imports).
 - `quaternius-cars` — Quaternius, CC0, converted by
   `tools/blender/convert_cars.py`.
 - `makehuman-driver` — built from the MakeHuman system assets, CC0. Never

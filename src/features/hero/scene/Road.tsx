@@ -6,6 +6,9 @@ import {
   BoxGeometry,
   Color,
   type InstancedMesh,
+  Matrix4,
+  type Mesh,
+  type PerspectiveCamera,
   type ShaderMaterial,
   UniformsLib,
   UniformsUtils,
@@ -13,15 +16,18 @@ import {
   Vector3,
 } from "three";
 import { palette } from "@/design/tokens";
+import type { QualityTier } from "../useQualityTier";
 import { roadFragmentShader, roadVertexShader } from "../shaders/road";
 import { CAR_POSITION, drive, placeStreamed, ROADSIDE, ROADSIDE_LENGTH, type StreamPlacement } from "./drive";
+import { createEmptyMirrorTexture, createPlanarMirror } from "./planarMirror";
+import { qualityRuntime } from "./qualityStore";
 import { LAMP, LAMP_HEAD, lampPhase, RAIL_X } from "./roadside";
 import { createSkyUniforms, SKY_COLORS } from "./skyUniforms";
 import { world } from "./world";
 
 export { RAIL_X };
 
-type Props = { animate: boolean };
+type Props = { animate: boolean; tier: QualityTier };
 
 const POST_SPACING = 4;
 const BEAM_Y = 0.62;
@@ -39,19 +45,28 @@ const WET = {
 } as const;
 
 /**
- * The hero's tail lights, relative to CAR_POSITION: the centres of the lamp
- * faces of convertible.glb (atlas alpha 0.25, red), at the scale and turn
- * Car.tsx gives the model.
+ * The hero's tail lights, relative to CAR_POSITION: the centres of the ruby
+ * side pods of vice-convertible/convertible.glb (x=±1.12, y=5.03, z=1.88),
+ * at the scale (0.45) and turn Car.tsx gives the model.
  */
-const TAIL_LIGHT = { x: 0.64, y: 0.9, z: 2.1 } as const;
+const TAIL_LIGHT = { x: 0.5, y: 0.85, z: 2.26 } as const;
 
 /** Wet causeway with curbs and a W-beam guardrail on both sides. */
-export function Road({ animate }: Props) {
+export function Road({ animate, tier }: Props) {
   const material = useRef<ShaderMaterial>(null);
+  const roadMesh = useRef<Mesh>(null);
   const posts = useRef<InstancedMesh>(null);
   const { width, zStart, zEnd, y } = world.road;
   const length = zStart - zEnd;
   const centerZ = (zStart + zEnd) / 2;
+
+  const mirror = useMemo(
+    () => (tier === "high" ? createPlanarMirror({ planeY: world.road.y, scale: 0.5, clipBias: 0.02 }) : null),
+    [tier],
+  );
+  const emptyMirror = useMemo(() => (tier === "low" ? createEmptyMirrorTexture() : null), [tier]);
+  useEffect(() => () => mirror?.dispose(), [mirror]);
+  useEffect(() => () => emptyMirror?.dispose(), [emptyMirror]);
 
   const postGeometry = useMemo(() => {
     const geometry = new BoxGeometry(0.12, BEAM_Y + 0.12, 0.16);
@@ -94,8 +109,11 @@ export function Road({ animate }: Props) {
       uTailLeft: { value: tail(-1) },
       uTailRight: { value: tail(1) },
       uReflection: { value: WET.sky },
+      uMirrorMap: { value: mirror ? mirror.target.texture : emptyMirror },
+      uMirrorMatrix: { value: new Matrix4() },
+      uMirrorMix: { value: 0 },
     };
-  }, []);
+  }, [mirror, emptyMirror]);
 
   const placePosts = (distance: number) => {
     if (posts.current) placeStreamed(posts.current, postPlacements, distance, { window: ROADSIDE });
@@ -116,9 +134,23 @@ export function Road({ animate }: Props) {
     placePosts(drive.distance);
   });
 
+  // Render reflection after scene updates (0) and before EffectComposer (1), including reduced-motion still frames.
+  useFrame(({ gl, scene, camera }) => {
+    const shader = material.current;
+    if (!shader) return;
+    const active = mirror !== null && qualityRuntime.mirror;
+    if (active) {
+      mirror.update(gl, scene, camera as PerspectiveCamera, true, [roadMesh.current]);
+      shader.uniforms.uMirrorMatrix.value.copy(mirror.textureMatrix);
+      shader.uniforms.uMirrorMix.value = 1;
+    } else {
+      shader.uniforms.uMirrorMix.value = 0;
+    }
+  }, 0.5);
+
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[0, y, centerZ]}>
+      <mesh ref={roadMesh} rotation-x={-Math.PI / 2} position={[0, y, centerZ]}>
         <planeGeometry args={[width, length]} />
         <shaderMaterial
           ref={material}

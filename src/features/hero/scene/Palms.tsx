@@ -67,6 +67,9 @@ function usePalmUniforms() {
           // Deep violet trunk base, a lilac lift toward the frond tips.
           uColor: { value: new Color(palette.ink) },
           uTip: { value: new Color("#4d3279") },
+          uSunDir: { value: sunDirection(CAR_POSITION) },
+          uRimColor: { value: new Color(palette.amber) },
+          uFogWarm: { value: new Color(palette.amber) },
         },
       ]),
     [],

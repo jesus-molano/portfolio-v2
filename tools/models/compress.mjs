@@ -20,8 +20,9 @@
  * Nothing else changes: no node, mesh, material, skin or bone is renamed,
  * merged or removed (no join, flatten, weld, palette or general prune), so
  * every name Driver.tsx, driverPose.ts, NightDriver.tsx and Traffic.tsx look
- * up is still there. The convertible (Car.tsx reads its raw float arrays)
- * and the aviators (54 KB) are not compressed.
+ * up is still there. The convertible (`vice-convertible/convertible.glb`) is
+ * compressed with per-mesh quantization so its wheel pivots stay centred at
+ * (0, 0); the aviators (54 KB) are not compressed.
  *
  * It writes what it made each model from to tools/models/sources.json (the
  * SHA-256 of this script, of the source and of the model), and
@@ -43,11 +44,18 @@ const PUBLIC = "public/models";
 const SCRIPT = "tools/models/compress.mjs";
 const RECORD = path.join(ROOT, "tools/models/sources.json");
 
-/** The models, by their path under SOURCE and PUBLIC. */
+/**
+ * The models, by their path under SOURCE and PUBLIC. The hero convertible
+ * is quantized per mesh (`PER_MESH_QUANTIZE`) so each wheel keeps its axle
+ * origin centred at (0, 0) instead of drifting in scene-wide bounds.
+ */
 const MODELS = [
+  "vice-convertible/convertible.glb",
   "makehuman-driver/driver.glb",
   ...["SportsCar", "SportsCar2", "NormalCar1", "Taxi", "SUV"].map((name) => `quaternius-cars/${name}.glb`),
 ];
+
+const PER_MESH_QUANTIZE = new Set(["vice-convertible/convertible.glb"]);
 
 /**
  * Quantization, the same for every model, chosen to be invisible rather than
@@ -205,7 +213,8 @@ for (const model of MODELS) {
   // Its cleanup prunes and dedups accessors, skins and materials only, and
   // keeps every name: the driver's eight copies of his skin (one per mesh,
   // each with the box in its matrices) are one again.
-  await doc.transform(quantize(QUANTIZE));
+  const quantizeOpts = PER_MESH_QUANTIZE.has(model) ? { ...QUANTIZE, quantizationVolume: "mesh" } : QUANTIZE;
+  await doc.transform(quantize(quantizeOpts));
   // The inverse bind matrices of the copies dedup let go.
   await doc.transform(prune({ propertyTypes: [PropertyType.ACCESSOR], keepAttributes: true, keepIndices: true }));
   // The attributes as quantized above, losslessly: the filter method would

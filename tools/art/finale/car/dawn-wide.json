@@ -1,5 +1,5 @@
 {
-  "about": "Render of public/models/poly-convertible/convertible.glb by tools/blender/render_finale_car.py; do not edit.",
+  "about": "Render of tools/models/source/vice-convertible/convertible.glb by tools/blender/render_finale_car.py; do not edit.",
   "plate": "dawn-wide",
   "cam": {
     "x": 5.2,
@@ -16,22 +16,22 @@
   "street": -0.15,
   "density": 2.0,
   "size": [
-    654,
-    167
+    668,
+    170
   ],
   "frame": {
-    "x": 238.5,
-    "y": 506.5,
-    "w": 327.0,
-    "h": 83.5
+    "x": 234.0,
+    "y": 505.5,
+    "w": 334.0,
+    "h": 85.0
   },
   "window": {
-    "x0": -3.4797,
-    "x1": 2.9949,
-    "y0": -0.226,
-    "y1": 1.4273
+    "x0": -3.5688,
+    "x1": 3.0444,
+    "y0": -0.2359,
+    "y1": 1.4471
   },
-  "contactZ": 0.717461,
-  "length": 4.5637,
+  "contactZ": 0.72,
+  "length": 4.6665,
   "samples": 64
 }

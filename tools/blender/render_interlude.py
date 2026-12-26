@@ -569,7 +569,7 @@ def main():
     pal = stage.tokens()
     passes = [p for p in ("beauty", "shadow") if p in stages or "render" in stages]
     if passes:
-        b = base.load(base.ensure(args.base, fetch=not args.no_fetch), log=log)
+        b = base.load(base.ensure(args.base, fetch=not args.no_fetch), log=log) if any(k != PLAYER for k in keys) else None
         for key in keys:
             render_layer(b, key, out, args.threads, args.check, passes)
     if "compose" in stages or "encode" in stages:

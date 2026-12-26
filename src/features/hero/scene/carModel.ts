@@ -1,7 +1,8 @@
 /**
- * Measurements of the hero car model, "Convertible" by Poly by Google
- * (public/models/poly-convertible), in model units unless noted. Kept out of
- * Car.tsx so the tests can check them without loading the GLB.
+ * Measurements of the hero car model, the original GT roadster built by
+ * tools/blender/build_convertible.py (public/models/vice-convertible), in
+ * model units unless noted. Kept out of Car.tsx so tests can check them
+ * without loading the GLB.
  */
 export const CAR_MODEL = {
   /** The model is ~10 units long; a real roadster is ~4.5 m. */

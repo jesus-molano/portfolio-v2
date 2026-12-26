@@ -1,9 +1,22 @@
 "use client";
 
-import { Environment, Lightformer, useProgress } from "@react-three/drei";
+import { useProgress } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { memo, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import type { Group, Material, Mesh, Texture, WebGLRenderer } from "three";
+import {
+  Color,
+  DoubleSide,
+  type Group,
+  type Material,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  PMREMGenerator,
+  Scene,
+  type Texture,
+  type WebGLRenderer,
+  type WebGLRenderTarget,
+} from "three";
 import { palette } from "@/design/tokens";
 import { SceneErrorBoundary } from "@/features/hero/SceneErrorBoundary";
 import { isWarmFrame, warmFrame } from "@/features/hero/scene/frameDriver";
@@ -260,23 +273,126 @@ function ReadyReporter() {
 }
 
 /**
- * The car's paint mirrors a night of its own: violet sky, a pink glow,
- * sodium and cyan strips. Memoised, as the hero's SkyEnvironment is: drei
- * renders the cube again (six faces, and three.js filters it again)
- * whenever its children change, and inline they changed at every render
- * of the scene, each time the stage came on screen or its cover lifted.
+ * Per-stop night environment presets: pre-baked once at mount with
+ * PMREMGenerator (5 cubemaps on high tier, 1 shared on low tier for mobile
+ * VRAM), assigned under the night dip with zero shader recompiles and
+ * disposed cleanly on unmount.
  */
-const NightEnvironment = memo(function NightEnvironment({ tier }: { tier: QualityTier }) {
-  return (
-    <Environment resolution={tier === "high" ? 128 : 64} frames={1} background={false}>
-      <color attach="background" args={["#120a26"]} />
-      <Lightformer form="rect" intensity={2.2} color={palette.magenta} position={[0, 2, -14]} scale={[30, 2, 1]} />
-      <Lightformer form="rect" intensity={1.6} color={palette.sodiumNight} position={[-12, 6, 6]} scale={[6, 1, 1]} />
-      <Lightformer form="rect" intensity={1.2} color={palette.cyan} position={[12, 5, 4]} scale={[5, 0.6, 1]} />
-      <Lightformer form="rect" intensity={0.6} color={palette.violet} position={[0, 20, 0]} rotation-x={Math.PI / 2} scale={[40, 40, 1]} />
-    </Environment>
-  );
-});
+const NIGHT_IBL_PRESETS: readonly {
+  bg: string;
+  keyA: { color: string; intensity: number; pos: [number, number, number]; scale: [number, number, number] };
+  keyB: { color: string; intensity: number; pos: [number, number, number]; scale: [number, number, number] };
+  keyC: { color: string; intensity: number; pos: [number, number, number]; scale: [number, number, number] };
+  sky: string;
+}[] = [
+  // Army: warm sodium billboard floods + deep violet coastal night.
+  {
+    bg: "#160d24",
+    keyA: { color: palette.sodiumNight, intensity: 2.3, pos: [0, 3, -12], scale: [24, 3, 1] },
+    keyB: { color: "#e8a05e", intensity: 1.5, pos: [-10, 5, 6], scale: [8, 2, 1] },
+    keyC: { color: "#ff5c8a", intensity: 0.9, pos: [10, 3, 4], scale: [6, 1, 1] },
+    sky: "#2d1c46",
+  },
+  // PwC: hotel marquee magenta & cool cyan neon strips.
+  {
+    bg: "#140a28",
+    keyA: { color: palette.magenta, intensity: 2.4, pos: [0, 3, -14], scale: [28, 2.5, 1] },
+    keyB: { color: palette.cyan, intensity: 1.8, pos: [12, 5, 4], scale: [8, 1.4, 1] },
+    keyC: { color: palette.sodiumNight, intensity: 1.1, pos: [-12, 5, 6], scale: [6, 1, 1] },
+    sky: palette.violet,
+  },
+  // Cloud District: trivision cyan/amber glow + warm café storefront strip.
+  {
+    bg: "#120c28",
+    keyA: { color: "#ffbd82", intensity: 2.1, pos: [0, 2, -13], scale: [30, 2.5, 1] },
+    keyB: { color: palette.cyan, intensity: 1.6, pos: [-11, 6, -6], scale: [10, 1.6, 1] },
+    keyC: { color: palette.magenta, intensity: 1.7, pos: [10, 4, -8], scale: [12, 1.5, 1] },
+    sky: "#322266",
+  },
+  // Logixs: warm street halogen + brick bounce + subtle cyan crossing signal.
+  {
+    bg: "#180d22",
+    keyA: { color: "#ffbe7d", intensity: 2.2, pos: [-4, 4, -11], scale: [18, 3, 1] },
+    keyB: { color: "#e980a8", intensity: 1.4, pos: [8, 3, -6], scale: [10, 1.6, 1] },
+    keyC: { color: palette.cyan, intensity: 1.1, pos: [12, 4, 4], scale: [5, 0.9, 1] },
+    sky: "#2c1942",
+  },
+  // Heuristik: electric cyan spire + violet dusk sky + crisp magenta accent.
+  {
+    bg: "#0e0a26",
+    keyA: { color: palette.cyan, intensity: 2.5, pos: [0, 6, -14], scale: [22, 3, 1] },
+    keyB: { color: palette.violet, intensity: 1.4, pos: [-12, 7, 5], scale: [14, 3, 1] },
+    keyC: { color: palette.magenta, intensity: 1.3, pos: [11, 3, -6], scale: [8, 1.2, 1] },
+    sky: "#22185c",
+  },
+];
+
+function NightEnvironments({ tier }: { tier: QualityTier }) {
+  const gl = useThree((state) => state.gl);
+  const get = useThree((state) => state.get);
+  const lastStop = useRef(-1);
+  const targetsRef = useRef<WebGLRenderTarget[]>([]);
+
+  useLayoutEffect(() => {
+    const generator = new PMREMGenerator(gl);
+    const presets = tier === "high" ? NIGHT_IBL_PRESETS : [NIGHT_IBL_PRESETS[1]];
+    const plane = new PlaneGeometry(1, 1);
+    const disposables: Material[] = [];
+    const targets = presets.map((preset) => {
+      const scratch = new Scene();
+      scratch.background = new Color(preset.bg);
+      const addPanel = (
+        color: string,
+        intensity: number,
+        pos: [number, number, number],
+        scale: [number, number, number],
+        rotX?: number,
+      ) => {
+        const mat = new MeshBasicMaterial({
+          color: new Color(color).multiplyScalar(intensity),
+          toneMapped: false,
+          side: DoubleSide,
+        });
+        disposables.push(mat);
+        const mesh = new Mesh(plane, mat);
+        mesh.position.set(...pos);
+        mesh.scale.set(...scale);
+        if (rotX === undefined) mesh.lookAt(0, 0, 0);
+        else mesh.rotation.x = rotX;
+        scratch.add(mesh);
+      };
+      addPanel(preset.keyA.color, preset.keyA.intensity, preset.keyA.pos, preset.keyA.scale);
+      addPanel(preset.keyB.color, preset.keyB.intensity, preset.keyB.pos, preset.keyB.scale);
+      addPanel(preset.keyC.color, preset.keyC.intensity, preset.keyC.pos, preset.keyC.scale);
+      addPanel(preset.sky, 0.65, [0, 20, 0], [40, 40, 1], Math.PI / 2);
+      return generator.fromScene(scratch, 0.04, 0.1, 100, { size: tier === "high" ? 128 : 64 });
+    });
+    plane.dispose();
+    disposables.forEach((m) => m.dispose());
+    generator.dispose();
+    targetsRef.current = targets;
+
+    const scene = get().scene;
+    const initial = targets[Math.min(Math.max(0, night.stop), targets.length - 1)];
+    if (initial) scene.environment = initial.texture;
+    lastStop.current = night.stop;
+    return () => {
+      if (targets.some((t) => t.texture === scene.environment)) scene.environment = null;
+      targets.forEach((t) => t.dispose());
+      targetsRef.current = [];
+    };
+  }, [gl, get, tier]);
+
+  useFrame(() => {
+    const targets = targetsRef.current;
+    if (targets.length <= 1 || night.stop === lastStop.current) return;
+    lastStop.current = night.stop;
+    const next = targets[Math.min(Math.max(0, night.stop), targets.length - 1)];
+    if (next) get().scene.environment = next.texture;
+  });
+
+  return null;
+}
 
 type WorldProps = { tier: QualityTier; timeline: StageTimeline; work: Dictionary["work"]; locale: Locale };
 
@@ -299,16 +415,16 @@ const NightWorld = memo(function NightWorld({ tier, timeline, work, locale }: Wo
       {/* Steps the car toward the picture before the camera, which pans with it, and the street, which it lights. */}
       <CarDrive timeline={timeline} />
       <NightRig timeline={timeline} sets={SETS} parallax={tier === "high"} />
-      <NightEnvironment tier={tier} />
+      <NightEnvironments tier={tier} />
       {/* The lights stay out of the shared group: compiled with them inside it, three.js counted each twice (warmup.ts). */}
       <StopLights sets={SETS} />
       {/* What every stop draws, in a group of its own: Warmup warms it first. */}
       <group ref={shared}>
         <NightSky />
-        <Street sets={SETS} />
+        <Street sets={SETS} tier={tier} />
         <SceneErrorBoundary name="Night car">
           <Suspense fallback={null}>
-            <CarNight />
+            <CarNight tier={tier} />
           </Suspense>
         </SceneErrorBoundary>
       </group>

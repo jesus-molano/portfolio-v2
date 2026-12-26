@@ -27,31 +27,58 @@ export function blurAmount(angularSpeed: number): number {
 /** Circle in texture space: centre (u, v) and radius, in UV units. */
 export type UvCircle = { u: number; v: number; radius: number };
 
+/** Duck-typed Three.js BufferAttribute (keeps wheelBlur.ts free of three.js). */
+export type PositionAccessor = {
+  count: number;
+  getX(index: number): number;
+  getY(index: number): number;
+  getZ(index: number): number;
+};
+
+export type UvAccessor = {
+  count: number;
+  getX(index: number): number;
+  getY(index: number): number;
+};
+
+function isAccessor<T>(value: ArrayLike<number> | T): value is T {
+  return typeof (value as { getX?: unknown }).getX === "function";
+}
+
 /**
  * Where a wheel's rim disc sits in the texture atlas: the UV of the vertex
  * on the axle (the centre of the disc) and the UV distance to the furthest
- * rim vertex. `positions` are xyz triples in the wheel's local space, the
- * axle along x; `uvs` are uv pairs. Returns null without a vertex.
+ * rim vertex. Accepts BufferAttribute-like accessors (quantization-safe) or
+ * raw flat arrays; axle along x. Returns null without a vertex.
  */
-export function rimUvCircle(positions: ArrayLike<number>, uvs: ArrayLike<number>): UvCircle | null {
-  const count = Math.min(Math.floor(positions.length / 3), Math.floor(uvs.length / 2));
+export function rimUvCircle(
+  positions: ArrayLike<number> | PositionAccessor,
+  uvs: ArrayLike<number> | UvAccessor,
+): UvCircle | null {
+  const posAttr = isAccessor<PositionAccessor>(positions);
+  const uvAttr = isAccessor<UvAccessor>(uvs);
+  const posCount = posAttr ? positions.count : Math.floor(positions.length / 3);
+  const uvCount = uvAttr ? uvs.count : Math.floor(uvs.length / 2);
+  const count = Math.min(posCount, uvCount);
   if (count === 0) return null;
   let centre = 0;
   let best = Number.POSITIVE_INFINITY;
   for (let i = 0; i < count; i += 1) {
-    const y = positions[i * 3 + 1];
-    const z = positions[i * 3 + 2];
+    const y = posAttr ? positions.getY(i) : positions[i * 3 + 1];
+    const z = posAttr ? positions.getZ(i) : positions[i * 3 + 2];
     const offAxis = y * y + z * z;
     if (offAxis < best) {
       best = offAxis;
       centre = i;
     }
   }
-  const u = uvs[centre * 2];
-  const v = uvs[centre * 2 + 1];
+  const u = uvAttr ? uvs.getX(centre) : uvs[centre * 2];
+  const v = uvAttr ? uvs.getY(centre) : uvs[centre * 2 + 1];
   let radius = 0;
   for (let i = 0; i < count; i += 1) {
-    radius = Math.max(radius, Math.hypot(uvs[i * 2] - u, uvs[i * 2 + 1] - v));
+    const ui = uvAttr ? uvs.getX(i) : uvs[i * 2];
+    const vi = uvAttr ? uvs.getY(i) : uvs[i * 2 + 1];
+    radius = Math.max(radius, Math.hypot(ui - u, vi - v));
   }
   return { u, v, radius };
 }

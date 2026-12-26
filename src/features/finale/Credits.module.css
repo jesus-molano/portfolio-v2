@@ -438,9 +438,11 @@
   margin-block: -0.25rem;
 }
 
-.roll a:not(.ticket):not(.topLink):hover {
-  color: var(--va-color-cream);
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .roll a:not(.ticket):not(.topLink):hover {
+    color: var(--va-color-cream);
+    text-decoration-color: currentColor;
+  }
 }
 
 .roll a:focus-visible {
@@ -484,8 +486,10 @@
   --tk: var(--va-finale-ticket-record);
 }
 
-.ticket:hover {
-  color: var(--va-finale-ticket-ink);
+@media (hover: hover) {
+  .ticket:hover {
+    color: var(--va-finale-ticket-ink);
+  }
 }
 
 .stub,
@@ -560,17 +564,27 @@
   color: var(--va-finale-ticket-ink);
 }
 
-/* Hover or focus tears the stub off along the perforation, and the ticket glows. */
-.ticket:hover,
+/* Hover (pointer-only) or focus tears the stub off along the perforation, and the ticket glows. */
 .ticket:focus-visible {
   outline: none;
   filter: drop-shadow(0 0 16px color-mix(in srgb, var(--tk) 70%, transparent))
     drop-shadow(0 8px 18px var(--va-finale-scrim));
 }
 
-.ticket:hover .stub,
 .ticket:focus-visible .stub {
   transform: translate(-10px, 5px) rotate(-8deg);
+}
+
+@media (hover: hover) {
+  .ticket:hover {
+    outline: none;
+    filter: drop-shadow(0 0 16px color-mix(in srgb, var(--tk) 70%, transparent))
+      drop-shadow(0 8px 18px var(--va-finale-scrim));
+  }
+
+  .ticket:hover .stub {
+    transform: translate(-10px, 5px) rotate(-8deg);
+  }
 }
 
 .ticket:focus-visible .ticketMain {
@@ -704,5 +718,39 @@
   .ticket:hover .stub,
   .ticket:focus-visible .stub {
     transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ticket {
+    filter: none;
+    color: LinkText;
+  }
+
+  .stub,
+  .ticketMain {
+    background: Canvas;
+    color: LinkText;
+    mask: none;
+    border: 1px solid CanvasText;
+  }
+
+  .stub {
+    border-right: 2px dotted CanvasText;
+  }
+
+  .ticketArrow {
+    color: LinkText;
+  }
+
+  .ticket:focus-visible .ticketMain {
+    outline: 2px solid Highlight;
+    outline-offset: 4px;
+  }
+
+  .topLink {
+    border-color: CanvasText;
+    background: Canvas;
+    color: LinkText;
   }
 }

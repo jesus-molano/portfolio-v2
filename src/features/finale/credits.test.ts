@@ -9,7 +9,6 @@ import en from "@/i18n/dictionaries/en.json";
 import es from "@/i18n/dictionaries/es.json";
 import {
   BUILT_WITH,
-  CAR_CREDIT,
   CAST_CATS,
   COPYRIGHT,
   CAT_BASE_CREDIT,
@@ -37,17 +36,6 @@ function renderCredits(locale: string, dict: typeof en) {
 }
 
 describe("the asset credits", () => {
-  it("credit the CC BY 3.0 car with its source, its licence and the note that it was modified", () => {
-    expect(CAR_CREDIT.sourceUrl).toBe("https://poly.pizza/m/dggOiBLYyuR");
-    expect(CAR_CREDIT.licence).toBe("CC BY 3.0");
-    expect(CAR_CREDIT.licenceUrl).toBe("https://creativecommons.org/licenses/by/3.0/");
-    expect(CAR_CREDIT.modified).toBe(true);
-    for (const [locale, dict] of LOCALES) {
-      expect(dict.credits.assets.car, locale).toContain("Convertible");
-      expect(dict.credits.assets.modified, locale).toBeTruthy();
-    }
-  });
-
   it("credit the CC0 traffic and the driver's MakeHuman body", () => {
     expect(CC0_ASSETS.map((asset) => asset.maker)).toEqual(["Quaternius", "MakeHuman · MPFB 2"]);
     for (const [, dict] of LOCALES) for (const asset of CC0_ASSETS) expect(dict.credits.assets[asset.role]).toBeTruthy();

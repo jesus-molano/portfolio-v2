@@ -33,6 +33,8 @@ describe("LEVELS", () => {
       expect(next.dprFloor).toBeLessThanOrEqual(prev.dprFloor);
       expect(next.cloudOctaves).toBeLessThanOrEqual(prev.cloudOctaves);
       if (!prev.depthOfField) expect(next.depthOfField).toBe(false);
+      if (!prev.mirror) expect(next.mirror).toBe(false);
+      if (!prev.shadow) expect(next.shadow).toBe(false);
       if (!prev.cloudShadow) expect(next.cloudShadow).toBe(false);
     }
   });
@@ -47,6 +49,8 @@ describe("LEVELS", () => {
       dprCeil: 1.5,
       dprFloor: 1,
       depthOfField: true,
+      mirror: true,
+      shadow: true,
       cloudOctaves: 5,
       cloudShadow: true,
     });
@@ -169,7 +173,7 @@ describe("a step down on her screen", () => {
   it("skips what a 1x desktop draws the same: the first pixel caps", () => {
     const path: number[] = [];
     for (let from: number | null = 0; from !== null; from = nextLevel(entered, from, [desktop])) path.push(from);
-    expect(path).toEqual([0, 2, 4, 5, 6]);
+    expect(path).toEqual([0, 2, 3, 4, 5, 6]);
   });
 
   it("takes a retina screen's pixels first", () => {
@@ -254,6 +258,8 @@ describe("settingsFor", () => {
     LEVELS.forEach((level, i) => {
       const low = settingsFor("low", i);
       expect(low.depthOfField).toBe(false);
+      expect(low.mirror).toBe(false);
+      expect(low.shadow).toBe(false);
       expect(low.cloudShadow).toBe(false);
       expect(low.cloudOctaves).toBe(Math.min(level.cloudOctaves, TIER_MAX.low.cloudOctaves));
       expect(low.budgetPx).toBe(level.budgetPx);

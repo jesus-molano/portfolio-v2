@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import en from "@/i18n/dictionaries/en.json";
 import es from "@/i18n/dictionaries/es.json";
-import { CAR_CREDIT, CAT_BASE_CREDIT, OFL_URL, RELIEF_CREDIT } from "./credits";
+import { CAT_BASE_CREDIT, OFL_URL, RELIEF_CREDIT } from "./credits";
 import { FEATURES, GITHUB_PROFILE, LINKEDIN_PROFILE, POSTER_SIZES, POSTER_WIDTHS, posterSrc, posterSrcSet } from "./links";
 import { Projects } from "./Projects";
 
@@ -30,8 +30,6 @@ const ALLOWED = new Set([
   GITHUB_PROFILE,
   LINKEDIN_PROFILE,
   ...FEATURES.map((feature) => feature.href),
-  CAR_CREDIT.sourceUrl,
-  CAR_CREDIT.licenceUrl,
   CAT_BASE_CREDIT.sourceUrl,
   CAT_BASE_CREDIT.licenceUrl,
   RELIEF_CREDIT.sourceUrl,

@@ -50,18 +50,19 @@ export const TARGETS = {
   /** The right palm faces the rim: toward the wheel centre and a little forward. */
   palmR: new Vector3(-0.45, -0.8, -0.4),
   /**
-   * Left forearm lies along the door top; elbow out over the door. The wrist
-   * sits on the outer half of the sill (x -0.74..-0.66, y 0.95-0.97), far
-   * enough back that the fingertips stop before the windshield frame
-   * (which meets the sill at z -0.1 on its inner side).
+   * Left forearm lies along the door top; elbow out over the door. On the GT
+   * roadster (convertible.glb, scaled 0.45), the driver door sill top sits at
+   * x -0.87..-0.65, y 0.892-0.905 across z -0.15..0.30. Placing the wrist at
+   * y 0.918 (skin underside ~0.892) seats it flush on the sill while keeping
+   * the fingertips clear of the windshield frame.
    */
-  handL: new Vector3(-0.7, 0.997, 0.1),
+  handL: new Vector3(-0.75, 0.918, 0.08),
   /**
-   * Bends the elbow out and only slightly up: high enough that the upper arm
-   * lies on the sill, not through it, low enough that the elbow does not
-   * poke up above the door.
+   * Drops the elbow bone to ~0.934 (skin underside ~0.897) so the upper arm
+   * and elbow rest snugly on the rear door sill (~0.902) without floating or
+   * clipping through the outer paint.
    */
-  poleL: new Vector3(-1, 0.04, 0.4),
+  poleL: new Vector3(-1, -0.34, 0.45),
   /** The left palm faces down onto the sill, tipped a little outward. */
   palmL: new Vector3(-0.2, -1, 0),
   /** Feet toward the pedals. */

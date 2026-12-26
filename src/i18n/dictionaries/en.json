@@ -981,15 +981,13 @@
     },
     "assets": {
       "title": "PROPS AND SETS",
-      "car": "“Convertible”",
-      "modified": "modified",
       "traffic": "Traffic",
       "body": "The driver's body",
       "cats": "The cats' base model",
       "catsModified": "a modified version, with new fur, eyes and markings on each cat, rendered in Blender",
       "relief": "The map's relief",
       "publicDomain": "public domain",
-      "made": "Aviators, palms, towers, cinema",
+      "made": "Car, aviators, palms, towers, cinema",
       "madeHere": "made in code for this site"
     },
     "music": {

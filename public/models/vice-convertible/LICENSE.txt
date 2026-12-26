@@ -1,0 +1,8 @@
+convertible.glb: the hero's GT roadster, an original model made for this site.
+
+Modelled from scratch in code by tools/blender/build_convertible.py (Blender
+5.3.1) and compressed by tools/models/compress.mjs. A generic retro-modern
+Miami GT roadster: no brand, no logo, no third-party mesh or texture.
+
+It uses no third-party asset, so no third-party licence or credit applies;
+it is covered by the same terms as the rest of this site's source.

@@ -5,7 +5,6 @@ import type { Dictionary } from "@/i18n/dictionaries";
 import { BackToTop } from "./BackToTop";
 import {
   BUILT_WITH,
-  CAR_CREDIT,
   CAT_BASE_CREDIT,
   CAST_CATS,
   CC0_ASSETS,
@@ -205,21 +204,6 @@ export function EndCredits({ dict, newTab, locale }: Props) {
         <div className={styles.fine}>
           <Block id="credits-assets" title={dict.assets.title}>
             <dl className={styles.cells}>
-              {/* CC BY 3.0 asks for the source, the licence and a note of changes. */}
-              <Cell
-                role={<a href={CAR_CREDIT.sourceUrl}>{dict.assets.car}</a>}
-                note={
-                  <>
-                    <a href={CAR_CREDIT.licenceUrl} rel="license">
-                      {CAR_CREDIT.licence}
-                    </a>
-                    {" · "}
-                    {dict.assets.modified}
-                  </>
-                }
-              >
-                {CAR_CREDIT.author}
-              </Cell>
               {CC0_ASSETS.map((asset) => (
                 <Cell key={asset.role} role={dict.assets[asset.role]}>
                   {asset.maker} · {asset.licence}

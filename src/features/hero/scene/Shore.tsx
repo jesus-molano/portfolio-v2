@@ -12,8 +12,9 @@ import {
   Vector2,
   Vector3,
 } from "three";
+import { palette } from "@/design/tokens";
 import { sandFragmentShader, sandVertexShader } from "../shaders/sand";
-import { drive } from "./drive";
+import { CAR_POSITION, drive } from "./drive";
 import {
   CITY,
   CURB_OUTER,
@@ -24,7 +25,7 @@ import {
   shoreFrequencies,
   shorePhases,
 } from "./roadside";
-import { SKY_COLORS } from "./skyUniforms";
+import { SKY_COLORS, sunDirection } from "./skyUniforms";
 import { world } from "./world";
 
 type Props = { animate: boolean };
@@ -149,6 +150,8 @@ function useSandUniforms(shape: SandShape) {
           uPhaseLeft: { value: new Vector2(...shape.left) },
           uPhaseRight: { value: new Vector2(...shape.right) },
           uFlare: { value: new Vector3(...shape.flare) },
+          uSunDir: { value: sunDirection(CAR_POSITION) },
+          uFogWarm: { value: new Color(palette.amber) },
         },
       ]),
     [shape],

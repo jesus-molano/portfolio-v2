@@ -45,6 +45,8 @@ export const sandFragmentShader = /* glsl */ `
   uniform vec2 uPhaseLeft;
   uniform vec2 uPhaseRight;
   uniform vec3 uFlare;
+  uniform vec3 uSunDir;
+  uniform vec3 uFogWarm;
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
@@ -140,7 +142,12 @@ export const sandFragmentShader = /* glsl */ `
     color = mix(color, uFoam, foam);
     float alpha = 1.0 - smoothstep(0.6, 4.5, -inland);
 
+    vec3 horiz = vec3(vWorld.x - cameraPosition.x, 0.0, vWorld.z - cameraPosition.z);
+    float hLen = length(horiz);
+    vec3 hDir = hLen > 1e-4 ? horiz / hLen : vec3(0.0, 0.0, -1.0);
+    float sunAlign = max(0.0, dot(hDir, uSunDir));
+    vec3 dirFog = mix(fogColor, uFogWarm, sunAlign * sunAlign * 0.45);
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-    gl_FragColor = vec4(mix(color, fogColor, fogFactor), alpha);
+    gl_FragColor = vec4(mix(color, dirFog, fogFactor), alpha);
   }
 `;

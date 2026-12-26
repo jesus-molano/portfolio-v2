@@ -24,6 +24,7 @@ import { CAR_MODEL, WHEEL_RADIUS } from "./carModel";
 import { CAR_POSITION, drive } from "./drive";
 import { Driver } from "./Driver";
 import { CAR_URL } from "./modelUrls";
+import { registerNoMirror } from "./planarMirror";
 import { blurAmount, radialAverage, rimUvCircle, type UvCircle, wheelAngularSpeed } from "./wheelBlur";
 
 type Props = { animate: boolean; tier: QualityTier };
@@ -72,7 +73,7 @@ type PaintUniform = { value: Color };
 
 /**
  * Atlas alpha: 1 keeps the colour, 0.5 is paint, 0.25 is a lamp (see
- * tools/blender/refine_convertible.py). Tints the paint pixels with uPaint
+ * tools/blender/build_convertible.py). Tints the paint pixels with uPaint
  * and leaves `lampMask` for the emissive pass.
  */
 const ATLAS_MASK_FRAGMENT = `#include <map_fragment>
@@ -86,7 +87,7 @@ const ATLAS_MASK_FRAGMENT = `#include <map_fragment>
 
 /**
  * Bodywork paint. The atlas alpha marks the paint (0.5) and the lamps (0.25)
- * against everything else (1), see tools/blender/refine_convertible.py: only
+ * against everything else (1), see tools/blender/build_convertible.py: only
  * the paint is tinted; lamps keep their colour from the atlas and glow, red
  * tail lights in their own colour, headlights warm.
  */
@@ -258,7 +259,7 @@ function makeBlurDisc(map: Texture, circle: UvCircle): CanvasTexture | null {
   return texture;
 }
 
-/** Materials by the names tools/blender/refine_convertible.py gives the faces. */
+/** Materials by the names tools/blender/build_convertible.py gives the faces. */
 function carMaterial(source: MeshStandardMaterial, rim: RimUniforms, paint: PaintUniform): Material {
   const map = source.map;
   switch (source.name) {
@@ -293,7 +294,7 @@ export function prepareCar(scene: Group): RimUniforms {
     const source = object.material as MeshStandardMaterial;
     if (source.name === "Rim" && source.map && !blurSource) {
       const { position, uv } = object.geometry.attributes;
-      const circle = uv ? rimUvCircle(position.array, uv.array) : null;
+      const circle = uv ? rimUvCircle(position, uv) : null;
       if (circle) blurSource = { map: source.map, circle };
     }
     let material = swapped.get(source);
@@ -303,6 +304,9 @@ export function prepareCar(scene: Group): RimUniforms {
       swapped.set(source, material);
     }
     object.material = material;
+    const isGlass = source.name === "Glass";
+    object.castShadow = !isGlass;
+    object.receiveShadow = !isGlass;
   });
   if (blurSource) {
     rim.uBlurMap.value = makeBlurDisc(blurSource.map, blurSource.circle);
@@ -325,7 +329,9 @@ const SPEED_SMOOTHING = 0.25;
 export function Car({ animate, tier }: Props) {
   const { scene } = useGLTF(CAR_URL);
   const ride = useRef<Group>(null);
-  const parts = useRef<{ wheels: Object3D[]; body?: Object3D; rim?: RimUniforms }>({ wheels: [] });
+  const contactShadow = useRef<Mesh>(null);
+  const parts = useRef<{ wheels: Object3D[]; body?: Object3D; bodyBaseY: number; rim?: RimUniforms }>({ wheels: [], bodyBaseY: 0 });
+  useEffect(() => (contactShadow.current ? registerNoMirror(contactShadow.current) : undefined), []);
   const shadowUniforms = useMemo(
     () => ({ uColor: { value: new Color(palette.night) }, uOpacity: { value: 0.7 } }),
     [],
@@ -334,11 +340,13 @@ export function Car({ animate, tier }: Props) {
 
   // Layout effect: the paint swap lands before the first frame renders.
   useLayoutEffect(() => {
+    const body = scene.getObjectByName("body");
     parts.current = {
       wheels: WHEEL_NAMES.map((name) => scene.getObjectByName(name)).filter(
         (o): o is Object3D => Boolean(o),
       ),
-      body: scene.getObjectByName("body"),
+      body,
+      bodyBaseY: body?.position.y ?? 0,
       rim: prepareCar(scene),
     };
   }, [scene]);
@@ -354,7 +362,7 @@ export function Car({ animate, tier }: Props) {
     const t = state.clock.elapsedTime;
     // The model faces +z; it is rotated 180 degrees, so a positive spin rolls forward (-z).
     const spin = drive.distance / WHEEL_RADIUS;
-    const { wheels, body, rim } = parts.current;
+    const { wheels, body, bodyBaseY, rim } = parts.current;
     // Per-frame mutation of scene objects is the R3F pattern; nothing here feeds React state.
     // eslint-disable-next-line react-hooks/immutability
     for (const wheel of wheels) wheel.rotation.x = spin;
@@ -369,7 +377,7 @@ export function Car({ animate, tier }: Props) {
       ride.current.position.y = Math.sin(t * 2.3) * 0.01 + Math.sin(t * 6.1) * 0.004;
       ride.current.rotation.z = Math.sin(t * 0.8) * 0.004;
       ride.current.rotation.x = Math.sin(t * 1.7) * 0.003;
-      if (body) body.position.y = ride.current.position.y / CAR_MODEL.scale;
+      if (body) body.position.y = bodyBaseY + ride.current.position.y / CAR_MODEL.scale;
     }
   });
 
@@ -380,7 +388,7 @@ export function Car({ animate, tier }: Props) {
         <Driver animate={animate} tier={tier} />
       </group>
       {/* Soft contact shadow (radial, no hard rectangle), just above the asphalt. */}
-      <mesh rotation-x={-Math.PI / 2} position-y={0.015} renderOrder={2}>
+      <mesh ref={contactShadow} rotation-x={-Math.PI / 2} position-y={0.015} renderOrder={2}>
         <planeGeometry args={[3.0, 6.0]} />
         <shaderMaterial
           uniforms={shadowUniforms}

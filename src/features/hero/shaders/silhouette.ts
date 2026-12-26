@@ -47,6 +47,7 @@ export function createSilhouetteUniforms({
       uRim: { value: rim },
       uRimWidth: { value: rimWidth },
       uFogAmount: { value: fogAmount },
+      uFogWarm: { value: new Color(palette.amber) },
     },
   ]);
 }
@@ -61,11 +62,13 @@ export const silhouetteVertexShader = /* glsl */ `
   uniform float uSunSide;
   varying float vFogDepth;
   varying float vWorldY;
+  varying vec3 vWorld;
   varying vec3 vFaceNormal;
   varying vec2 vEdge;
 
   void main() {
     vec4 worldPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vWorld = worldPosition.xyz;
     vWorldY = worldPosition.y;
     vFaceNormal = normal;
     vec2 size = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
@@ -88,11 +91,13 @@ export const silhouetteFragmentShader = /* glsl */ `
   uniform float uRim;
   uniform float uRimWidth;
   uniform float uFogAmount;
+  uniform vec3 uFogWarm;
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
   varying float vFogDepth;
   varying float vWorldY;
+  varying vec3 vWorld;
   varying vec3 vFaceNormal;
   varying vec2 vEdge;
 
@@ -108,7 +113,12 @@ export const silhouetteFragmentShader = /* glsl */ `
     float side = front * uSideRim * (1.0 - smoothstep(0.0, uRimWidth, vEdge.x));
     float top = wall * (1.0 - smoothstep(0.0, uRimWidth, vEdge.y)) * 0.6;
     color += uRimColor * max(side, top) * uRim;
+    vec3 horiz = vec3(vWorld.x - cameraPosition.x, 0.0, vWorld.z - cameraPosition.z);
+    float hLen = length(horiz);
+    vec3 hDir = hLen > 1e-4 ? horiz / hLen : vec3(0.0, 0.0, -1.0);
+    float sunAlign = max(0.0, dot(hDir, uSunDir));
+    vec3 dirFog = mix(fogColor, uFogWarm, sunAlign * sunAlign * 0.45);
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth) * uFogAmount;
-    gl_FragColor = vec4(mix(color, fogColor, fogFactor), 1.0);
+    gl_FragColor = vec4(mix(color, dirFog, fogFactor), 1.0);
   }
 `;

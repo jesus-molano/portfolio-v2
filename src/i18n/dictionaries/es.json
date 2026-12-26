@@ -981,15 +981,13 @@
     },
     "assets": {
       "title": "ATREZO Y DECORADOS",
-      "car": "«Convertible»",
-      "modified": "modificado",
       "traffic": "Tráfico",
       "body": "El cuerpo del conductor",
       "cats": "La base de los gatos",
       "catsModified": "versión modificada, con pelo, ojos y manchas nuevos en cada gato, y renderizada en Blender",
       "relief": "Relieve del mapa",
       "publicDomain": "dominio público",
-      "made": "Gafas, palmeras, torres, cine",
+      "made": "Coche, gafas, palmeras, torres, cine",
       "madeHere": "hechos en código para esta web"
     },
     "music": {

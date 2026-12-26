@@ -12,20 +12,21 @@ import { BONES } from "./driverPose";
 
 const ROOT = path.resolve(__dirname, "../../../..");
 const DRIVER = "public/models/makehuman-driver/driver.glb";
+const CONVERTIBLE = "public/models/vice-convertible/convertible.glb";
 const CARS = ["SportsCar", "SportsCar2", "NormalCar1", "Taxi", "SUV"].map((name) => `public/models/quaternius-cars/${name}.glb`);
-const COMPRESSED = [DRIVER, ...CARS];
-/** Car.tsx reads the convertible's raw float arrays (`rimUvCircle`); the aviators are 54 KB. */
-const UNCOMPRESSED = ["public/models/poly-convertible/convertible.glb", "public/models/sunglasses/aviator.glb"];
+const COMPRESSED = [CONVERTIBLE, DRIVER, ...CARS];
+/** The aviators are 54 KB uncompressed. */
+const UNCOMPRESSED = ["public/models/sunglasses/aviator.glb"];
 
 type Meshopt = { buffer: number; byteOffset?: number; byteLength: number; mode: string; filter?: string };
 type Gltf = {
   extensionsUsed?: string[];
   extensionsRequired?: string[];
-  nodes: Array<{ name?: string; mesh?: number; skin?: number }>;
+  nodes: Array<{ name?: string; mesh?: number; skin?: number; rotation?: number[] }>;
   meshes: Array<{ primitives: Array<{ attributes: Record<string, number>; indices?: number }> }>;
   materials?: Array<{ name?: string }>;
   skins?: Array<{ joints: number[] }>;
-  accessors: Array<{ bufferView?: number; componentType: number }>;
+  accessors: Array<{ bufferView?: number; componentType: number; min?: number[]; max?: number[] }>;
   bufferViews: Array<{ buffer: number; byteOffset?: number; byteLength: number; extensions?: { EXT_meshopt_compression?: Meshopt } }>;
   images?: Array<{ name?: string; mimeType?: string; bufferView?: number }>;
 };
@@ -157,6 +158,29 @@ describe("the page's glTF models", () => {
       for (const part of ["headlight", "taillight", "window"]) expect(materials.some((name) => name.includes(part)), part).toBe(true);
     });
   }
+
+  it("the convertible keeps its 5 nodes, 5 materials, zero rotation, and centred wheel bounds", () => {
+    const { json } = readGlb(CONVERTIBLE);
+    expect(json.nodes.map((n) => n.name).sort()).toEqual([
+      "body",
+      "wheel_front_l",
+      "wheel_front_r",
+      "wheel_rear_l",
+      "wheel_rear_r",
+    ]);
+    expect(materialNames(json)).toEqual(["Paint", "Glass", "Trim", "Rim", "Tyre"]);
+    for (const node of json.nodes) {
+      expect(node.rotation ?? [0, 0, 0, 1], node.name).toEqual([0, 0, 0, 1]);
+      if (node.name?.startsWith("wheel_")) {
+        const mesh = json.meshes[node.mesh!];
+        for (const prim of mesh.primitives) {
+          const pos = json.accessors[prim.attributes.POSITION];
+          expect(pos.min![1] + pos.max![1], `${node.name} y`).toBe(0);
+          expect(pos.min![2] + pos.max![2], `${node.name} z`).toBe(0);
+        }
+      }
+    }
+  });
 
   it("were made by tools/models/compress.mjs from their sources as they are now", () => {
     const rebuild = "recompress the models: node tools/models/compress.mjs";

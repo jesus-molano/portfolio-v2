@@ -5,6 +5,7 @@ export const palmVertexShader = /* glsl */ `
   uniform float uTime;
   varying float vFogDepth;
   varying float vShade;
+  varying vec3 vWorld;
 
   void main() {
     vec3 p = position;
@@ -20,7 +21,9 @@ export const palmVertexShader = /* glsl */ `
     p.x += flutter * 0.03;
 
     vShade = aShade;
-    vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+    vec4 worldPos = modelMatrix * instanceMatrix * vec4(p, 1.0);
+    vWorld = worldPos.xyz;
+    vec4 mvPosition = viewMatrix * worldPos;
     vFogDepth = -mvPosition.z;
     gl_Position = projectionMatrix * mvPosition;
   }
@@ -29,16 +32,32 @@ export const palmVertexShader = /* glsl */ `
 export const palmFragmentShader = /* glsl */ `
   uniform vec3 uColor;
   uniform vec3 uTip;
+  uniform vec3 uSunDir;
+  uniform vec3 uRimColor;
+  uniform vec3 uFogWarm;
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
   varying float vFogDepth;
   varying float vShade;
+  varying vec3 vWorld;
 
   void main() {
     // Deep violet silhouette, lifted toward lilac at the frond tips.
-    vec3 color = mix(uColor, uTip, clamp(vShade, 0.0, 1.0));
+    float tip = clamp(vShade, 0.0, 1.0);
+    vec3 color = mix(uColor, uTip, tip);
+    vec3 toFrag = vWorld - cameraPosition;
+    float fragLen = length(toFrag);
+    vec3 viewRay = fragLen > 1e-4 ? toFrag / fragLen : vec3(0.0, 0.0, -1.0);
+    // Warm sunset translucency glowing along backlit frond tips.
+    float sunBack = max(0.0, dot(viewRay, uSunDir));
+    color += uRimColor * (sunBack * sunBack) * tip * 0.55;
+    vec3 horiz = vec3(viewRay.x, 0.0, viewRay.z);
+    float hLen = length(horiz);
+    vec3 hDir = hLen > 1e-4 ? horiz / hLen : vec3(0.0, 0.0, -1.0);
+    float sunAlign = max(0.0, dot(hDir, uSunDir));
+    vec3 dirFog = mix(fogColor, uFogWarm, sunAlign * sunAlign * 0.45);
     float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
-    gl_FragColor = vec4(mix(color, fogColor, fogFactor), 1.0);
+    gl_FragColor = vec4(mix(color, dirFog, fogFactor), 1.0);
   }
 `;

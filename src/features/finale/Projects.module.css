@@ -608,3 +608,56 @@
 [data-offscreen] .link .bulb {
   animation-name: none;
 }
+
+@media (forced-colors: active) {
+  .frame {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  .frame::before,
+  .pool,
+  .sheen,
+  .bulb {
+    display: none;
+  }
+
+  .link:focus-visible .frame {
+    outline: 2px solid Highlight;
+    outline-offset: 4px;
+    box-shadow: none;
+  }
+
+  .link:focus-visible .label {
+    outline: 2px solid Highlight;
+    outline-offset: 4px;
+  }
+
+  .line,
+  .boothChip {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+
+  .booth {
+    border: 1px solid LinkText;
+  }
+
+  .booth:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 4px;
+  }
+
+  .genre,
+  .repo,
+  .about,
+  .cta {
+    color: CanvasText;
+  }
+
+  .link .cta {
+    color: LinkText;
+  }
+}
