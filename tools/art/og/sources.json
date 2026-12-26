@@ -7,13 +7,13 @@
     "files": {
       "tools/art/og/keyart/card.html": "562de710410254381f1e1a5ae7630ff8ac0f09d681095617cb75394aaf09a29b",
       "tools/art/og/keyart/frames/hero-chase.webp": "81703016d6a467de8d73f65a6dea637a9bb6442ab6a4352b0743d3005b143f43",
-      "tools/art/og/keyart/frames/hero-driver.webp": "3fd72f02c0e237a933c99c99af2437d2c49d928ed12ef41cc4c2eceb2687f3a0",
+      "tools/art/og/keyart/frames/hero-driver.webp": "4079c7ab1e815a3285601230613bc5c1dc143c1314ae2ccc830092e5d64efeae",
       "tools/art/og/keyart/frames/army.webp": "f5ca91eaa1a98a1bb7b8f144c28b240779cc6eae3af61d59ee1777e02485c0d0",
       "tools/art/og/keyart/frames/cinema-en.webp": "8af4a8d1b4622d6358a2efe148b07ee2919a0da929b94e182fe7edfd21ff6412",
       "public/interlude/dante-swipe.webp": "8b69c1af00af6a293fc33adf925f45e683b90fdf9a0adeba9cde217eaa102541",
       "src/features/suspects/claw.ts": "4d1dbb1919ebac158ff40c6b62f38466bb60cea3c6bddecdb2ed0b97331ca454"
     },
-    "card": "07f3d64943586e3675928e70bc782c563b085e10a93d191ff4c87e9a27547cd2"
+    "card": "f95694dc8a69c7a65154b7b2be717fa89491c65cc4c83b916872c5e2c8a1aec5"
   },
   "es": {
     "words": [
@@ -23,12 +23,12 @@
     "files": {
       "tools/art/og/keyart/card.html": "562de710410254381f1e1a5ae7630ff8ac0f09d681095617cb75394aaf09a29b",
       "tools/art/og/keyart/frames/hero-chase.webp": "81703016d6a467de8d73f65a6dea637a9bb6442ab6a4352b0743d3005b143f43",
-      "tools/art/og/keyart/frames/hero-driver.webp": "3fd72f02c0e237a933c99c99af2437d2c49d928ed12ef41cc4c2eceb2687f3a0",
+      "tools/art/og/keyart/frames/hero-driver.webp": "4079c7ab1e815a3285601230613bc5c1dc143c1314ae2ccc830092e5d64efeae",
       "tools/art/og/keyart/frames/army.webp": "f5ca91eaa1a98a1bb7b8f144c28b240779cc6eae3af61d59ee1777e02485c0d0",
       "tools/art/og/keyart/frames/cinema-es.webp": "734892553bb7fbcfc793a1cc6885d56aeffbcdf858879de60725138adb8c7a70",
       "public/interlude/dante-swipe.webp": "8b69c1af00af6a293fc33adf925f45e683b90fdf9a0adeba9cde217eaa102541",
       "src/features/suspects/claw.ts": "4d1dbb1919ebac158ff40c6b62f38466bb60cea3c6bddecdb2ed0b97331ca454"
     },
-    "card": "55553d437cd2bab5f214bc23e948fa0619a5d74992327d6b326e7813531b5706"
+    "card": "d341a4fc81d31ef4d9c8b5b136f3222ca94429955326c4bbe5b2883000274a38"
   }
 }

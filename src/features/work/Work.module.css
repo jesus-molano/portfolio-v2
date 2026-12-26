@@ -546,6 +546,14 @@
   .stage:not([data-input]) .forWheel {
     display: none;
   }
+
+  .stage:not([data-input]) .cueArrow::after {
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+
+  .stage:not([data-input]) .subtitle[data-ready] .cueArrow {
+    animation-name: work-bob-up;
+  }
 }
 
 /* The between-card cue stands with the subtitles, over the night cover and the dip. */
