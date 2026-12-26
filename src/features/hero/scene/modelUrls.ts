@@ -20,7 +20,7 @@
 export const CAR_URL = "/models/vice-convertible/convertible.glb?v=eede2a5cf1";
 
 /** Jesús, built with MakeHuman / MPFB from CC0 assets (see public/models/makehuman-driver). */
-export const DRIVER_URL = "/models/makehuman-driver/driver.glb?v=602a503468";
+export const DRIVER_URL = "/models/makehuman-driver/driver.glb?v=5eed470e08";
 
 /** His aviators, an original model (see public/models/sunglasses). */
 export const SUNGLASSES_URL = "/models/sunglasses/aviator.glb?v=643f2662d2";

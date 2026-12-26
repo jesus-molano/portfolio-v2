@@ -13,12 +13,12 @@
   "public/models/makehuman-driver/driver.glb": {
     "files": {
       "tools/models/compress.mjs": "21750f46d835c750e037da6055e46d3bbf30a05cef1488c29e6601ec5c44e102",
-      "tools/models/source/makehuman-driver/driver.glb": "17e63da23782032b40d288c29cd3ba5bed00b2180872274d4749af9db09cc9e9"
+      "tools/models/source/makehuman-driver/driver.glb": "3e7434dbeccd16440453fc1399fd4603d7afa2bfe5830942eb2e247891f929c9"
     },
-    "model": "602a5034687750ba0d8ad6329ad7073ca72760ab74a4f8682373b50ba4c41ef6",
+    "model": "5eed470e0866916ad6b6d2276332576094a28ee13b029d8debddc9e558007823",
     "bytes": {
-      "source": 2180264,
-      "model": 985384
+      "source": 2188684,
+      "model": 993800
     }
   },
   "public/models/quaternius-cars/SportsCar.glb": {
