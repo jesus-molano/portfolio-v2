@@ -2,9 +2,12 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { Color, type Mesh, UniformsLib, UniformsUtils, Vector3 } from "three";
+import { Color, Matrix4, type Mesh, type PerspectiveCamera, type ShaderMaterial, UniformsLib, UniformsUtils, Vector3 } from "three";
 import { palette } from "@/design/tokens";
 import { createNoiseTexture } from "@/features/hero/scene/noiseTexture";
+import { createEmptyMirrorTexture, createPlanarMirror } from "@/features/hero/scene/planarMirror";
+import { qualityRuntime } from "@/features/hero/scene/qualityStore";
+import type { QualityTier } from "@/features/hero/useQualityTier";
 import { HEADLIGHT } from "./carPath";
 import { night } from "./nightState";
 import type { NightSet } from "./sets/types";
@@ -21,10 +24,19 @@ const KERB = { h: 0.16, d: 0.35 } as const;
  * car's headlights on the asphalt ahead of it. Its uniforms switch with the
  * stop, so one draw serves the whole drive.
  */
-export function Street({ sets }: { sets: readonly NightSet[] }) {
+export function Street({ sets, tier = "high" }: { sets: readonly NightSet[]; tier?: QualityTier }) {
+  const streetMesh = useRef<Mesh>(null);
+  const material = useRef<ShaderMaterial>(null);
   const near = useRef<Mesh>(null);
   const far = useRef<Mesh>(null);
   const lastStop = useRef(-1);
+  const mirror = useMemo(
+    () => (tier === "high" ? createPlanarMirror({ planeY: 0, scale: 0.5, clipBias: 0.02 }) : null),
+    [tier],
+  );
+  const emptyMirror = useMemo(() => (tier === "low" ? createEmptyMirrorTexture() : null), [tier]);
+  useEffect(() => () => mirror?.dispose(), [mirror]);
+  useEffect(() => () => emptyMirror?.dispose(), [emptyMirror]);
   const uniforms = useMemo(
     () => ({
       ...UniformsUtils.merge([UniformsLib.fog]),
@@ -43,8 +55,11 @@ export function Street({ sets }: { sets: readonly NightSet[] }) {
       uTailColor: { value: new Color("#ff3d6e") },
       uBrakeLevel: { value: 0.45 },
       uNoise: { value: createNoiseTexture() },
+      uMirrorMap: { value: mirror ? mirror.target.texture : emptyMirror },
+      uMirrorMatrix: { value: new Matrix4() },
+      uMirrorMix: { value: 0 },
     }),
-    [],
+    [mirror, emptyMirror],
   );
   useEffect(() => () => uniforms.uNoise.value.dispose(), [uniforms]);
 
@@ -70,11 +85,26 @@ export function Street({ sets }: { sets: readonly NightSet[] }) {
     far.current?.position.set(0, KERB.h / 2, set.kerbs.far - KERB.d / 2);
   });
 
+  // Render reflection after stop/car/camera updates (<= 0) and before NightEffects composer (1).
+  useFrame(({ gl, scene, camera }) => {
+    const shader = material.current;
+    if (!shader) return;
+    const active = mirror !== null && qualityRuntime.mirror;
+    if (active) {
+      mirror.update(gl, scene, camera as PerspectiveCamera, true, [streetMesh.current]);
+      shader.uniforms.uMirrorMatrix.value.copy(mirror.textureMatrix);
+      shader.uniforms.uMirrorMix.value = 1;
+    } else {
+      shader.uniforms.uMirrorMix.value = 0;
+    }
+  }, 0.5);
+
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0, -20]}>
+      <mesh ref={streetMesh} rotation-x={-Math.PI / 2} position={[0, 0, -20]}>
         <planeGeometry args={[SIZE.x, SIZE.z]} />
         <shaderMaterial
+          ref={material}
           uniforms={uniforms}
           vertexShader={wetRoadVertexShader}
           fragmentShader={wetRoadFragmentShader}

@@ -305,7 +305,7 @@ const NightWorld = memo(function NightWorld({ tier, timeline, work, locale }: Wo
       {/* What every stop draws, in a group of its own: Warmup warms it first. */}
       <group ref={shared}>
         <NightSky />
-        <Street sets={SETS} />
+        <Street sets={SETS} tier={tier} />
         <SceneErrorBoundary name="Night car">
           <Suspense fallback={null}>
             <CarNight tier={tier} />

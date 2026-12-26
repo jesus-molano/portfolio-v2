@@ -8,12 +8,15 @@
 export const WET_ROAD_LIGHTS = 7;
 
 export const wetRoadVertexShader = /* glsl */ `
+  uniform mat4 uMirrorMatrix;
   varying vec3 vWorld;
+  varying vec4 vMirrorCoord;
   varying float vFogDepth;
 
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
+    vMirrorCoord = uMirrorMatrix * world;
     vec4 mvPosition = viewMatrix * world;
     vFogDepth = -mvPosition.z;
     gl_Position = projectionMatrix * mvPosition;
@@ -36,10 +39,13 @@ export const wetRoadFragmentShader = /* glsl */ `
   uniform vec3 uTailColor;
   uniform float uBrakeLevel;
   uniform sampler2D uNoise;
+  uniform sampler2D uMirrorMap;
+  uniform float uMirrorMix;
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
   varying vec3 vWorld;
+  varying vec4 vMirrorCoord;
   varying float vFogDepth;
 
   const float ROAD_NOISE_INV = 1.0 / 256.0;
@@ -66,8 +72,38 @@ export const wetRoadFragmentShader = /* glsl */ `
     // Edge lines just inside each kerb.
     float edge = (1.0 - smoothstep(0.05, 0.08, abs(vWorld.z - (uKerbNear - 0.3))))
       + (1.0 - smoothstep(0.05, 0.08, abs(vWorld.z - (uKerbFar + 0.3))));
-    color = mix(color, uLine, clamp(centre + edge, 0.0, 1.0) * 0.55);
+    float paint = clamp(centre + edge, 0.0, 1.0);
+    color = mix(color, uLine, paint * 0.55);
 
+    float mirrorWeight = 0.0;
+    // Dynamic uniform gate: mobile / lower levels skip every planar mirror fetch.
+    if (uMirrorMix > 0.001 && vMirrorCoord.w > 0.001) {
+      vec2 mUv = vMirrorCoord.xy / max(vMirrorCoord.w, 1e-4);
+      float inX = step(0.0, mUv.x) * step(mUv.x, 1.0);
+      float inY = step(0.0, mUv.y) * step(mUv.y, 1.0);
+      if (inX * inY > 0.5) {
+        vec3 toCam = cameraPosition - vWorld;
+        float camDist = max(length(toCam), 1e-4);
+        float viewY = clamp(toCam.y / camDist, 0.0, 1.0);
+        float om = 1.0 - viewY;
+        float om2 = om * om;
+        float fresnel = 0.08 + 0.72 * om2 * om2 * om;
+        float ripple = noise(p * 1.4 + vec2(3.1, 7.4)) - 0.5;
+        mUv.x += ripple * mix(0.014, 0.003, puddle);
+        float spreadY = mix(0.024, 0.005, puddle);
+        vec2 uvC = clamp(mUv, vec2(0.002), vec2(0.998));
+        vec2 uvU = clamp(mUv + vec2(0.0, spreadY), vec2(0.002), vec2(0.998));
+        vec2 uvD = clamp(mUv - vec2(0.0, spreadY), vec2(0.002), vec2(0.998));
+        vec3 sampled = texture2D(uMirrorMap, uvC).rgb * 0.5
+          + texture2D(uMirrorMap, uvU).rgb * 0.25
+          + texture2D(uMirrorMap, uvD).rgb * 0.25;
+        sampled = max(sampled, vec3(0.0));
+        mirrorWeight = uMirrorMix * wet * fresnel * (1.0 - paint * 0.65);
+        color = mix(color, sampled, clamp(mirrorWeight * 0.82, 0.0, 0.78));
+      }
+    }
+
+    float streakGain = mix(1.0, 0.55, clamp(uMirrorMix, 0.0, 1.0));
     vec2 camXZ = cameraPosition.xz;
     for (int i = 0; i < LIGHTS; i++) {
       float level = uLightLevel[i];
@@ -89,7 +125,7 @@ export const wetRoadFragmentShader = /* glsl */ `
       float along = exp(-t * 3.2) * smoothstep(0.0, 0.03, t + 0.02);
       vec2 dPool = p - L.xz;
       float pool = exp(-dot(dPool, dPool) / 9.0) * 0.35;
-      color += uLightColor[i] * level * (streak * along * wet * 1.6 + pool);
+      color += uLightColor[i] * level * (streak * along * wet * 1.6 * streakGain + pool);
     }
 
     // The headlights' fans: each widens ahead of its lamp and fades with distance.

@@ -423,7 +423,7 @@ if (run("city")) {
   const warmAt = await page.evaluate(() => window.__perfSnap());
   const rows = [];
   let prev = warmAt;
-  for (const stop of ["#work-army", "#work-pwc", "#work-cloud", "#work-logixs", "#work-heuristik"]) {
+  for (const stop of ["#work-army", "#work-pwc", "#work-cloud-district", "#work-logixs", "#work-heuristik"]) {
     const from = await page.evaluate(() => (window.__perfGap(), performance.now()));
     await land(page, stop, 6000);
     const snap = await page.evaluate(() => window.__perfSnap());
